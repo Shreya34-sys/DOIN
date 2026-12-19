@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://github.com/Shreya34-sys/DOIN"><img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.webp" width="92" height="92" alt="DOIN Android launcher icon"></a>
+<a href="https://github.com/Shreya34-sys/DOIN"><img src="DOIN-logo.png" width="92" height="92" alt="DOIN logo"></a>
 
 # DOIN
 
