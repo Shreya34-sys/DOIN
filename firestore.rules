@@ -1,0 +1,20 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    match /users/{uid}/settings/{key} {
+      allow get, create, update, delete: if isOwner(uid) && key in ['profile', 'preferences'];
+    }
+    match /users/{uid}/tasks/{id} {
+      allow read, write: if isOwner(uid);
+    }
+    match /users/{uid}/focusSessions/{id} {
+      allow read, write: if isOwner(uid);
+    }
+    match /users/{uid}/templates/{id} {
+      allow read, write: if isOwner(uid);
+    }
+  }
+}
