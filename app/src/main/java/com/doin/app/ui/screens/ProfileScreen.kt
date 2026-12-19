@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doin.app.model.UserProfile
+import com.doin.app.screentime.ScreenTimeControl
 import com.doin.app.ui.components.DoinFormatters
 import com.doin.app.ui.icons.DoinIcons
 import com.doin.app.ui.theme.DoinTheme
@@ -82,7 +83,8 @@ fun ProfileScreen(
     onOpenRoutineTemplates: () -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    screenTime: ScreenTimeControl? = null
 ) {
     val colors = DoinTheme.colors
     val profile = state.data.profile
@@ -316,13 +318,8 @@ fun ProfileScreen(
                             icon = DoinIcons.HourglassOutline,
                             iconTint = colors.orange,
                             title = "Screen Time Access",
-                            subtitle = "Permission required",
-                            onClick = {
-                                onOpenIntegrationInfo(
-                                    "Screen Time Access",
-                                    "Usage access permission is required to read device screen time. This permission is not requested in the current local build."
-                                )
-                            }
+                            subtitle = screenTime?.subtitle ?: "Off",
+                            onClick = { screenTime?.manage?.invoke() }
                         )
                     }
                 }

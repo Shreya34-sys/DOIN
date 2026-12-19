@@ -24,6 +24,7 @@ import com.doin.app.model.DoinDate
 import com.doin.app.model.PlannerViewMode
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.key
+import com.doin.app.screentime.rememberScreenTimeControl
 import com.doin.app.ui.DoinApp
 import com.doin.app.ui.theme.DOINTheme
 
@@ -122,7 +123,13 @@ class MainActivity : ComponentActivity() {
                         state.copy(data = state.data.copy(profile = profile))
                     } ?: state.copy(data = state.data.copy(profile = state.data.profile.copy(isSignedIn = false)))
                     val reminderOptIn = remember(active) { mutableStateOf(active.reminders.enabled) }
+                    val screenTime = when (state.selectedTab) {
+                        DoinTab.PROFILE, DoinTab.INSIGHTS ->
+                            rememberScreenTimeControl(active.uid, lifecycle, refresh.intValue)
+                        else -> null
+                    }
                     DoinApp(
+                        screenTime = screenTime,
                         plannerTarget = plannerTarget.value,
                         onTargetShown = { plannerTarget.value = null },
                         taskReminders = reminderOptIn.value,

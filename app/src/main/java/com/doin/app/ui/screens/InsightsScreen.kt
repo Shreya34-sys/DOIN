@@ -53,6 +53,7 @@ import com.doin.app.domain.DoinCalculators
 import com.doin.app.domain.InsightsReport
 import com.doin.app.domain.PeriodBarPoint
 import com.doin.app.model.InsightsPeriod
+import com.doin.app.screentime.ScreenTimeControl
 import com.doin.app.ui.components.DoinFormatters
 import com.doin.app.ui.icons.DoinIcons
 import com.doin.app.ui.theme.DoinTheme
@@ -64,7 +65,8 @@ fun InsightsScreen(
     contentBottomPadding: Dp,
     onSelectPeriod: (InsightsPeriod) -> Unit,
     onOpenScoreInfo: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    screenTime: ScreenTimeControl? = null
 ) {
     val colors = DoinTheme.colors
     val report = remember(
@@ -152,6 +154,12 @@ fun InsightsScreen(
         // Productivity Score Card
         item(key = "insights_score") {
             ProductivityScoreCard(report = report)
+        }
+
+        if (screenTime != null) {
+            item(key = "insights_screen_time") {
+                ScreenTimeCard(screenTime, state.data.sessions)
+            }
         }
 
         // Planned vs Actual

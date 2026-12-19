@@ -71,6 +71,7 @@ import com.doin.app.model.FocusMode
 import com.doin.app.model.RoutineTemplate
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
+import com.doin.app.screentime.ScreenTimeControl
 import com.doin.app.ui.components.DoinBottomNavPill
 import com.doin.app.ui.components.DoinFormatters
 import com.doin.app.ui.components.TaskEditorInitial
@@ -149,7 +150,8 @@ fun DoinApp(
     sync: com.doin.app.data.SyncStatus = com.doin.app.data.SyncStatus(),
     deviceSummary: () -> String = { "" },
     configureSync: (Boolean, Boolean) -> Unit = { _, _ -> },
-    onAccountAction: () -> Unit = {}
+    onAccountAction: () -> Unit = {},
+    screenTime: ScreenTimeControl? = null
 ) {
     val colors = DoinTheme.colors
     var activeSheet by remember { mutableStateOf<ActiveSheet?>(null) }
@@ -328,6 +330,7 @@ fun DoinApp(
                         )
 
                         DoinTab.INSIGHTS -> InsightsScreen(
+                            screenTime = screenTime,
                             state = state,
                             contentBottomPadding = bottomPadding,
                             onSelectPeriod = onSelectInsightsPeriod,
@@ -335,6 +338,7 @@ fun DoinApp(
                         )
 
                         DoinTab.PROFILE -> ProfileScreen(
+                            screenTime = screenTime,
                             onAccountAction = onAccountAction,
                             sync = sync,
                             deviceSummary = deviceSummary,

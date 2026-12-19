@@ -6,6 +6,7 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="task_reminders.xml"/>
+        <exclude domain="sharedpref" path="screen_time.xml"/>
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -19,5 +20,6 @@
     -->
     <device-transfer>
         <exclude domain="sharedpref" path="task_reminders.xml"/>
+        <exclude domain="sharedpref" path="screen_time.xml"/>
     </device-transfer>
 </data-extraction-rules>
