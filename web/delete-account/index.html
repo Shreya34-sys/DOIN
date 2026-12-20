@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Delete your DOIN account</title>
+<style>
+  body {font: 1.04rem/1.55 system-ui; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #241f35}
+  h1,h2 {line-height:1.2} h2 {margin-top:1.8rem; font-size:1.35rem}
+  label {display:block; margin: 1rem 0}
+  input:not([type=checkbox]),button {font:inherit; padding:.55rem; max-width:100%; box-sizing:border-box}
+  input:not([type=checkbox]) {display:block; width:100%}
+  button {border:0; border-radius:.5rem; background:#241f35; color:white; cursor:pointer}
+  button:disabled {opacity:.55; cursor:default} #send {background:#a11f30}
+  #notice {font-weight:600} #who {overflow-wrap:anywhere}
+</style>
+<main>
+<h1>Delete your DOIN account</h1>
+<p>You can request deletion here in your browser. You do not need to install DOIN.</p>
+<h2>What deletion removes</h2>
+<p>DOIN removes your sign-in, profile, preferences, tasks, saved routines, focus history and synced records, including deletion markers. Your account’s local tasks, unsynced changes, reminders, calendar selections and Screen Time opt-in are removed when a signed-in device receives the request.</p>
+<h2>What stays</h2>
+<p>Your separate Continue offline workspace, other DOIN accounts, Google account, original calendar events and phone usage records remain. Copies on disconnected or signed-out devices cannot be erased remotely. DOIN keeps a minimal private record of the deleted account ID and completion time indefinitely to prevent old devices from restoring deleted data.</p>
+<h2>How to request deletion</h2>
+<p>Sign in here with the method you already use for DOIN. Check the account shown, then confirm and submit. Once accepted, the request cannot be undone. Sync stops immediately. An operator processes the request and verifies cloud data and sign-in removal before deletion is final.</p>
+<p id="notice" role="status">Online requests are unavailable until this page is configured.</p>
+<section id="login" hidden>
+  <form id="passwordForm">
+    <label>DOIN email <input id="email" type="email" required autocomplete="username"></label>
+    <label>Password <input id="password" type="password" required autocomplete="current-password"></label>
+    <button>Verify with password</button>
+  </form>
+  <p>Or use the Google account linked to DOIN.</p>
+  <div id="googleButton"></div>
+</section>
+<section id="confirm" hidden>
+  <h2 id="who"></h2>
+  <label><input type="checkbox" id="ack"> I understand that submitting this request permanently deletes this DOIN account and its data.</label>
+  <button id="send" disabled>Request permanent deletion</button>
+  <button id="cancel">Cancel</button>
+</section>
+<p>Can’t sign in or need a status update? <a id="help">Contact DOIN support</a>. Never send your password or verification codes.</p>
+</main>
+<script type="module" src="./page.mjs"></script>
+</html>

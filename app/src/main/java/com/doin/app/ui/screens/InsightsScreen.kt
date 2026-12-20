@@ -44,7 +44,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doin.app.domain.CategoryBreakdownSlice
@@ -62,7 +61,6 @@ import com.doin.app.viewmodel.DoinUiState
 @Composable
 fun InsightsScreen(
     state: DoinUiState,
-    contentBottomPadding: Dp,
     onSelectPeriod: (InsightsPeriod) -> Unit,
     onOpenScoreInfo: () -> Unit,
     modifier: Modifier = Modifier,
@@ -101,7 +99,7 @@ fun InsightsScreen(
             start = 20.dp,
             end = 20.dp,
             top = 12.dp,
-            bottom = contentBottomPadding + 28.dp
+            bottom = 28.dp
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {

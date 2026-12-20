@@ -65,7 +65,6 @@ import kotlinx.coroutines.flow.StateFlow
 fun FocusScreen(
     state: DoinUiState,
     nowWallMsFlow: StateFlow<Long>,
-    contentBottomPadding: Dp,
     onOpenTaskPicker: () -> Unit,
     onOpenRainUnavailableInfo: () -> Unit,
     onSelectMode: (FocusMode) -> Unit,
@@ -107,7 +106,7 @@ fun FocusScreen(
             start = 20.dp,
             end = 20.dp,
             top = 12.dp,
-            bottom = contentBottomPadding + 28.dp
+            bottom = 28.dp
         ),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {

@@ -31,15 +31,16 @@ class InMemoryDoinStore(
 }
 
 class SharedPreferencesDoinStore(context: Context) : DoinStore {
+    private val device = DeviceRecords(context, null)
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     override fun load(): DoinPersistentState {
-        val raw = prefs.getString(KEY_STATE, null) ?: return DoinPersistentState()
-        return runCatching { StateJson.decode(raw) }.getOrElse { DoinPersistentState() }
+        val raw = prefs.getString(KEY_STATE, null)
+        return device.merge(raw?.let { runCatching { StateJson.decode(it) }.getOrNull() } ?: DoinPersistentState())
     }
 
     override fun save(state: DoinPersistentState) {
-        prefs.edit().putString(KEY_STATE, StateJson.encode(state)).apply()
+        prefs.edit().putString(KEY_STATE, StateJson.encode(device.split(state))).apply()
     }
 
     companion object {

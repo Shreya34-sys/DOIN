@@ -73,7 +73,6 @@ fun HomeScreen(
     state: DoinUiState,
     nowWallMsFlow: StateFlow<Long>,
     use24Hour: Boolean,
-    contentBottomPadding: androidx.compose.ui.unit.Dp,
     onSelectDate: (DoinDate) -> Unit,
     onOpenNotifications: () -> Unit,
     onOpenProfile: () -> Unit,
@@ -139,7 +138,7 @@ fun HomeScreen(
             start = 20.dp,
             end = 20.dp,
             top = 12.dp,
-            bottom = contentBottomPadding + 88.dp
+            bottom = 88.dp // Leave the last task above the floating Add task button.
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {

@@ -1,5 +1,7 @@
 package com.doin.app.reminders
 
+import com.doin.app.data.deviceOnly
+import com.doin.app.data.LocalDeletion
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -90,6 +92,11 @@ internal class TaskReminders(private val context: Context, private val uid: Stri
         edit.apply()
     }
 
+    fun forget() {
+        if (active) deactivate(context)
+        prefs.edit().remove("seen/$owner").remove("enabled/$owner").apply()
+    }
+
     fun activate(data: DoinPersistentState) {
         if (!active) {
             deactivate(context)
@@ -178,7 +185,7 @@ internal class TaskReminders(private val context: Context, private val uid: Stri
         fun builder() = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_focus_alert).setContentIntent(tap).setAutoCancel(true)
         val generic = builder().setContentTitle("DOIN task reminder").setContentText("Open Planner").build()
-        val alert = builder().setContentTitle(row.task.title)
+        val alert = builder().setContentTitle(if (row.task.id.deviceOnly()) "Planned task" else row.task.title)
             .setContentText(DateFormat.getTimeFormat(context).format(Date(row.start)))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE).setPublicVersion(generic)
             .setDefaults(Notification.DEFAULT_ALL).build()
@@ -201,6 +208,10 @@ class TaskReminderReceiver : BroadcastReceiver() {
             return
         }
         val reminders = TaskReminders(context, uid)
+        if (uid != null && LocalDeletion(context).status(uid) != null) {
+            reminders.forget()
+            return
+        }
         val data = if (uid == null) SharedPreferencesDoinStore(context).load() else AccountStore(context, uid).load()
         when (intent.action) {
             TaskReminders.FIRE -> reminders.reconcile(data, event = intent.getStringExtra("token") ?: return, now = now)

@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import com.doin.app.focus.AlertAccess
 import com.doin.app.reminders.TaskReminders
 import com.doin.app.focus.FocusAlarm
@@ -52,11 +53,11 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doin.app.model.UserProfile
 import com.doin.app.screentime.ScreenTimeControl
+import com.doin.app.calendar.CalendarControl
 import com.doin.app.ui.components.DoinFormatters
 import com.doin.app.ui.icons.DoinIcons
 import com.doin.app.ui.theme.DoinTheme
@@ -70,20 +71,20 @@ fun ProfileScreen(
     notificationRefresh: Int,
     taskReminders: Boolean = false,
     onTaskReminders: (Boolean) -> Unit = {},
-    contentBottomPadding: Dp,
     onAccountAction: () -> Unit,
+    onDeleteAccount: () -> Unit = {},
     sync: SyncStatus = SyncStatus(),
     deviceSummary: () -> String = { "" },
     configureSync: (Boolean, Boolean) -> Unit = { _, _ -> },
     onEditIdentity: () -> Unit,
     onEditGoalsSchedule: () -> Unit,
     onTogglePersonalGoal: (String) -> Unit,
-    onOpenIntegrationInfo: (title: String, detail: String) -> Unit,
     onOpenManageCategories: () -> Unit,
     onOpenRoutineTemplates: () -> Unit,
     onToggleNotifications: (Boolean) -> Unit,
     onToggleDarkMode: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    calendar: CalendarControl? = null,
     screenTime: ScreenTimeControl? = null
 ) {
     val colors = DoinTheme.colors
@@ -98,7 +99,7 @@ fun ProfileScreen(
             start = 20.dp,
             end = 20.dp,
             top = 12.dp,
-            bottom = contentBottomPadding + 28.dp
+            bottom = 28.dp
         ),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
@@ -287,31 +288,13 @@ fun ProfileScreen(
                     color = colors.surfaceStandard,
                     border = BorderStroke(1.dp, colors.dividerSubtle)
                 ) {
-                    Column {
+                    Column(Modifier.testTag("connected_accounts")) {
                         IntegrationRow(
                             icon = DoinIcons.CalendarOutline,
                             iconTint = colors.sky,
                             title = "Google Calendar",
-                            subtitle = "Not connected",
-                            onClick = {
-                                onOpenIntegrationInfo(
-                                    "Google Calendar",
-                                    "Google Calendar sync is not connected in this offline build. Events will appear in Planner only after a future integration is enabled."
-                                )
-                            }
-                        )
-                        HorizontalDivider(thickness = 1.dp, color = colors.dividerSubtle)
-                        IntegrationRow(
-                            icon = DoinIcons.MailOutline,
-                            iconTint = colors.lavender,
-                            title = "Gmail Suggestions",
-                            subtitle = "Not connected",
-                            onClick = {
-                                onOpenIntegrationInfo(
-                                    "Gmail Suggestions",
-                                    "Gmail deadline suggestions are not connected. DOIN does not read messages or access mail accounts in this local build."
-                                )
-                            }
+                            subtitle = if (calendar?.connected == true) "Connected" else "Not connected",
+                            onClick = { calendar?.manage?.invoke() }
                         )
                         HorizontalDivider(thickness = 1.dp, color = colors.dividerSubtle)
                         IntegrationRow(
@@ -427,6 +410,18 @@ fun ProfileScreen(
                         modifier = Modifier.size(19.dp)
                     )
                 }
+            }
+        }
+        if (profile.isSignedIn) item(key = "delete_account") {
+            Surface(
+                onClick = onDeleteAccount,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                color = colors.surfaceStandard,
+                border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.6f))
+            ) {
+                Text("Delete Account", modifier = Modifier.padding(18.dp),
+                    style = MaterialTheme.typography.titleMedium, color = colors.coral)
             }
         }
     }

@@ -38,4 +38,5 @@ build/
 # Generated Files
 *.apk
 *.aab
+/operator/node_modules/
 

@@ -17,6 +17,8 @@ import com.doin.app.model.FocusTimerStatus
 import com.doin.app.model.InsightsPeriod
 import com.doin.app.model.NotificationItem
 import com.doin.app.model.PlannerViewMode
+import com.doin.app.data.DEVICE_PREFIX
+import com.doin.app.data.deviceOnly
 import com.doin.app.model.RoutineTemplate
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
@@ -435,7 +437,7 @@ class DoinViewModel(
                         it.endMinute == src.endMinute
                 }
                 if (duplicate) null else src.copy(
-                    id = "task_${UUID.randomUUID()}",
+                    id = (if (src.id.deviceOnly()) DEVICE_PREFIX else "task_") + UUID.randomUUID(),
                     dateIso = toIso,
                     isCompleted = false,
                     isCalendarImported = false
@@ -462,7 +464,7 @@ class DoinViewModel(
                         it.endMinute == spec.endMinute
                 }
                 if (isDup) null else TaskBlock(
-                    id = "task_${UUID.randomUUID()}",
+                    id = (if (template.id.deviceOnly()) DEVICE_PREFIX else "task_") + UUID.randomUUID(),
                     title = spec.title,
                     dateIso = targetIso,
                     startMinute = spec.startMinute,
@@ -474,7 +476,8 @@ class DoinViewModel(
             }
             data.copy(
                 tasks = baseTasks + added,
-                appliedDayRoutines = data.appliedDayRoutines + (targetIso to template.name)
+                appliedDayRoutines = if (template.id.deviceOnly()) data.appliedDayRoutines - targetIso
+                    else data.appliedDayRoutines + (targetIso to template.name)
             )
         }
     }
@@ -488,7 +491,7 @@ class DoinViewModel(
             .sortedBy { it.startMinute }
         if (blocks.isEmpty()) return
         val newTemplate = RoutineTemplate(
-            id = "tpl_${UUID.randomUUID()}",
+            id = (if (blocks.any { it.id.deviceOnly() }) DEVICE_PREFIX else "tpl_") + UUID.randomUUID(),
             name = cleanName,
             blocks = blocks.map {
                 TemplateBlockSpec(

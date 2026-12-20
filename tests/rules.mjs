@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 const project = 'demo-doin'
 assert.equal(process.env.GCLOUD_PROJECT, project)
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080')
+assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099')
+assert.ok((await fetch('http://127.0.0.1:9099/', {redirect:'error'})).ok)
 const base = 'http://127.0.0.1:8080/v1/projects/demo-doin/databases/(default)/documents/'
 const owner = randomUUID()
 const root = 'users/' + owner

@@ -8,6 +8,9 @@
 <full-backup-content>
     <exclude domain="sharedpref" path="task_reminders.xml"/>
     <exclude domain="sharedpref" path="screen_time.xml"/>
+    <exclude domain="sharedpref" path="calendar_selection.xml"/>
+    <exclude domain="sharedpref" path="device_planner.xml"/>
+    <exclude domain="sharedpref" path="deletion_state.xml"/>
     <!--
    <include domain="sharedpref" path="."/>
    <exclude domain="sharedpref" path="device.xml"/>

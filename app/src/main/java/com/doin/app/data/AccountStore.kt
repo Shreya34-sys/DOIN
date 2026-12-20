@@ -12,7 +12,7 @@ internal val settings = listOf("settings/profile", "settings/preferences")
 
 // Share the local model codec, but only export explicitly selected fields.
 internal fun documents(state: DoinPersistentState): Map<String, String> = buildMap {
-    val root = JSONObject(StateJson.encode(state))
+    val root = JSONObject(StateJson.encode(state.portable()))
     collections.forEach { (collection, field) ->
         val array = root.getJSONArray(field)
         for (i in 0 until array.length()) {
@@ -71,16 +71,18 @@ internal data class Record(val revision: String, val payload: String?) {
 
 data class SyncStatus(val enabled: Boolean = false, val label: String = "Off", val copied: Boolean = false)
 
+internal fun accountFile(uid: String) =
+    "account_" + uid.toByteArray().joinToString("") { "%02x".format(it) }
+
 internal class AccountStore(
     context: Context,
     private val uid: String,
     private val transport: (String, AccountStore) -> FirestoreSync? = ::FirestoreSync
 ) : DoinStore {
     private val guest = SharedPreferencesDoinStore(context)
-    private val prefs = context.getSharedPreferences("account_" + uid.toByteArray().joinToString("") {
-        "%02x".format(it)
-    }, Context.MODE_PRIVATE)
-    private var data = prefs.getString("state", null)?.let(StateJson::decode) ?: DoinPersistentState()
+    private val prefs = context.getSharedPreferences(accountFile(uid), Context.MODE_PRIVATE)
+    private val device = DeviceRecords(context, uid)
+    private var data = device.merge(prefs.getString("state", null)?.let(StateJson::decode) ?: DoinPersistentState())
     private var rows = documents(data)
     private val revisions = JSONObject(prefs.getString("versions", "{}")!!)
     private val dirty = prefs.getStringSet("dirty", emptySet())!!.toMutableSet()
@@ -94,12 +96,12 @@ internal class AccountStore(
     override fun load() = data
 
     fun summary(): String {
-        val local = guest.load()
+        val local = guest.load().portable()
         return "${local.tasks.size} tasks, ${local.sessions.size} sessions, ${local.templates.size} templates"
     }
 
     private fun persist() {
-        prefs.edit().putString("state", StateJson.encode(data))
+        prefs.edit().putString("state", StateJson.encode(device.split(data)))
             .putString("versions", revisions.toString()).putStringSet("dirty", dirty.toSet())
             .putBoolean("initialized", initialized).putBoolean("copied", copied)
             .putBoolean("enabled", enabled).apply()
@@ -144,7 +146,7 @@ internal class AccountStore(
         connection?.close()
         connection = null
         if (turnOn && copyDevice && !copied) {
-            val local = guest.load()
+            val local = guest.load().portable()
             val additions = documents(local).filterKeys { it !in settings && !revisions.has(it) && it !in rows }
             data = applyDocuments(data, additions)
             rows = documents(data)
@@ -177,6 +179,7 @@ internal class AccountStore(
         if (publish == null) return
         val local = pending()
         val accepted = remote.filter { (path, record) ->
+            if (path.substringAfter('/').deviceOnly()) return@filter false
             val deletedHere = path !in rows && revisions.has(path)
             !(deletedHere && record.payload != null) &&
                 local[path]?.beats(record) != true &&

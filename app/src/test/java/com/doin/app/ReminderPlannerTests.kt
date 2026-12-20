@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.unit.dp
 import com.doin.app.model.*
 import com.doin.app.ui.screens.PlannerScreen
 import com.doin.app.ui.theme.DOINTheme
@@ -31,7 +30,7 @@ class ReminderPlannerTests {
         val target = mutableStateOf<String?>("t19")
         compose.setContent {
             DOINTheme(darkTheme = true, dynamicColor = false) {
-                PlannerScreen(state, true, 0.dp, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {},
+                PlannerScreen(state, true, {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {},
                     targetTask = target.value, onTargetShown = { target.value = null })
             }
         }

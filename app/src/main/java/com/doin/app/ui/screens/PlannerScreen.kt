@@ -55,9 +55,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.doin.app.calendar.PlannerEvent
 import com.doin.app.domain.DayConflictReport
 import com.doin.app.domain.DoinCalculators
 import com.doin.app.domain.FreeTimeSlot
@@ -84,6 +84,8 @@ private sealed interface PlannerTimelineEntry {
         override val sortMinute: Int get() = block.startMinute
     }
 
+    data class EventEntry(val event: PlannerEvent, override val sortMinute: Int) : PlannerTimelineEntry
+
     data class FreeGapEntry(val slot: FreeTimeSlot) : PlannerTimelineEntry {
         override val sortMinute: Int get() = slot.startMinute
     }
@@ -93,7 +95,6 @@ private sealed interface PlannerTimelineEntry {
 fun PlannerScreen(
     state: DoinUiState,
     use24Hour: Boolean,
-    contentBottomPadding: Dp,
     onSelectDate: (DoinDate) -> Unit,
     onSelectMode: (PlannerViewMode) -> Unit,
     onOpenCopyDay: () -> Unit,
@@ -102,6 +103,7 @@ fun PlannerScreen(
     onAddTaskAtSlot: (startMinute: Int, endMinute: Int) -> Unit,
     onRescheduleTaskByMinutes: (taskId: String, deltaMinutes: Int) -> Unit,
     onOpenRescheduleSheet: (TaskBlock) -> Unit,
+    calendarEvents: Map<DoinDate, List<PlannerEvent>> = emptyMap(),
     targetTask: String? = null,
     onTargetShown: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -119,16 +121,22 @@ fun PlannerScreen(
     val conflicts = remember(dayBlocks) {
         DoinCalculators.analyzeDayConflicts(dayBlocks)
     }
-    val freeGaps = remember(dayBlocks) {
-        DoinCalculators.computeFreeGaps(dayBlocks, minGapMinutes = 15)
+    val dayEvents = calendarEvents[state.selectedDate].orEmpty()
+    val busyIntervals = remember(dayEvents, state.selectedDate) {
+        dayEvents.filterNot { it.allDay }.map {
+            it.startOn(state.selectedDate) to it.endOn(state.selectedDate)
+        }
+    }
+    val freeGaps = remember(dayBlocks, busyIntervals) {
+        DoinCalculators.computeFreeGaps(dayBlocks, busyIntervals = busyIntervals)
     }
 
-    val weekDotColors = remember(state.selectedDate, state.data.tasks, categoriesById) {
+    val weekDotColors = remember(state.selectedDate, state.data.tasks, categoriesById, calendarEvents, colors.sky) {
         state.selectedDate.weekDates().mapNotNull { d ->
             val iso = d.toIsoString()
             val blocks = state.data.tasks.filter { it.dateIso == iso }
             if (blocks.isEmpty()) {
-                null
+                if (d in calendarEvents) iso to colors.sky else null
             } else {
                 val hasConflict = DoinCalculators.analyzeDayConflicts(blocks).conflictPairCount > 0
                 val firstCat = categoriesById[blocks.first().categoryId]?.colorHex
@@ -137,8 +145,11 @@ fun PlannerScreen(
         }.toMap()
     }
 
-    val timelineEntries = remember(dayBlocks, freeGaps, state.selectedDate, state.today, state.currentMinuteOfDay) {
+    val timelineEntries = remember(dayBlocks, dayEvents, freeGaps, state.selectedDate, state.today, state.currentMinuteOfDay) {
         val list = mutableListOf<PlannerTimelineEntry>()
+        dayEvents.forEach { event ->
+            list.add(PlannerTimelineEntry.EventEntry(event, if (event.allDay) -1 else event.startOn(state.selectedDate)))
+        }
         dayBlocks.forEach { list.add(PlannerTimelineEntry.BlockEntry(it)) }
         freeGaps.forEach { list.add(PlannerTimelineEntry.FreeGapEntry(it)) }
         if (state.selectedDate == state.today && dayBlocks.isNotEmpty()) {
@@ -149,6 +160,7 @@ fun PlannerScreen(
                 .thenBy {
                     when (it) {
                         is PlannerTimelineEntry.CurrentTimeMarker -> 0
+                        is PlannerTimelineEntry.EventEntry -> 1
                         is PlannerTimelineEntry.BlockEntry -> 1
                         is PlannerTimelineEntry.FreeGapEntry -> 2
                     }
@@ -185,7 +197,7 @@ fun PlannerScreen(
             start = 20.dp,
             end = 20.dp,
             top = 12.dp,
-            bottom = contentBottomPadding + 28.dp
+            bottom = 28.dp
         ),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
@@ -297,7 +309,11 @@ fun PlannerScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "$routineTitle · ${dayBlocks.size} block${if (dayBlocks.size == 1) "" else "s"}",
+                                text = if (dayEvents.isEmpty()) {
+                                    "$routineTitle · ${dayBlocks.size} block${if (dayBlocks.size == 1) "" else "s"}"
+                                } else {
+                                    "${dayBlocks.size} tasks · ${dayEvents.size} calendar event${if (dayEvents.size == 1) "" else "s"}"
+                                },
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary
                             )
@@ -350,7 +366,7 @@ fun PlannerScreen(
                     }
                 }
 
-                if (dayBlocks.isEmpty()) {
+                if (dayBlocks.isEmpty() && dayEvents.isEmpty()) {
                     item(key = "planner_day_empty") {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (state.selectedDate == state.today) {
@@ -408,6 +424,7 @@ fun PlannerScreen(
                         items = timelineEntries,
                         key = { entry ->
                             when (entry) {
+                                is PlannerTimelineEntry.EventEntry -> "cal_${entry.event.key}"
                                 is PlannerTimelineEntry.BlockEntry -> "blk_${entry.block.id}"
                                 is PlannerTimelineEntry.FreeGapEntry -> "gap_${entry.slot.startMinute}_${entry.slot.endMinute}"
                                 is PlannerTimelineEntry.CurrentTimeMarker -> "now_marker"
@@ -415,6 +432,7 @@ fun PlannerScreen(
                         }
                     ) { entry ->
                         when (entry) {
+                            is PlannerTimelineEntry.EventEntry -> CalendarEventRow(entry.event, use24Hour)
                             is PlannerTimelineEntry.CurrentTimeMarker -> {
                                 CurrentTimeIndicatorRow(
                                     minuteOfDay = entry.minuteOfDay,
@@ -452,7 +470,8 @@ fun PlannerScreen(
                     }
 
                     item(key = "planner_add_bottom") {
-                        val lastEnd = dayBlocks.maxOfOrNull { it.endMinute } ?: (9 * 60)
+                        val lastEnd = maxOf(dayBlocks.maxOfOrNull { it.endMinute } ?: 0,
+                            busyIntervals.maxOfOrNull { it.second } ?: 0).takeIf { it > 0 } ?: (9 * 60)
                         val suggestedStart = lastEnd.coerceAtMost(23 * 60)
                         val suggestedEnd = (suggestedStart + 60).coerceAtMost(24 * 60)
                         FreeGapCapsuleRow(
@@ -525,6 +544,7 @@ fun PlannerScreen(
                 ) { day ->
                     val iso = day.toIsoString()
                     val blocks = state.data.tasks.filter { it.dateIso == iso }
+                    val events = calendarEvents[day].orEmpty()
                     val dayConflicts = DoinCalculators.analyzeDayConflicts(blocks)
                     val totalMins = blocks.sumOf { it.durationMinutes }
                     val isSelected = day == state.selectedDate
@@ -553,7 +573,7 @@ fun PlannerScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(
                                     text = "${day.fullDayName()}, ${day.shortMonthName()} ${day.dayOfMonth}",
                                     style = MaterialTheme.typography.titleMedium,
@@ -561,13 +581,14 @@ fun PlannerScreen(
                                 )
                                 Text(
                                     text = if (blocks.isEmpty()) {
-                                        "No blocks scheduled"
+                                        if (events.isEmpty()) "No blocks scheduled" else "Calendar only"
                                     } else {
                                         "${blocks.size} block(s) · ${DoinFormatters.formatDurationPadded(totalMins)}"
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = colors.textSecondary
                                 )
+                                events.forEach { CalendarEventRow(it, use24Hour) }
                             }
 
                             Row(
@@ -596,6 +617,7 @@ fun PlannerScreen(
             PlannerViewMode.MONTH -> {
                 item(key = "planner_month_grid") {
                     PlannerMonthGrid(
+                        eventDays = calendarEvents.keys,
                         selectedDate = state.selectedDate,
                         today = state.today,
                         tasks = state.data.tasks,
@@ -605,6 +627,42 @@ fun PlannerScreen(
                             onSelectMode(PlannerViewMode.DAY)
                         }
                     )
+                }
+                val monthEvents = calendarEvents.entries
+                    .filter { it.key.month == state.selectedDate.month && it.key.year == state.selectedDate.year }
+                    .sortedBy { it.key }
+                    .flatMap { it.value }.distinctBy { it.key }
+                items(monthEvents, key = { "month_event_${it.key}" }) { CalendarEventRow(it, use24Hour, true) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CalendarEventRow(event: PlannerEvent, use24Hour: Boolean, showDate: Boolean = false) {
+    val colors = DoinTheme.colors
+    fun DoinDate.short() = "${shortMonthName()} $dayOfMonth"
+    val range = if (event.firstDay == event.lastDay) event.firstDay.short()
+        else "${event.firstDay.short()} – ${event.lastDay.short()}"
+    val time = when {
+        event.allDay -> if (showDate || event.firstDay != event.lastDay) "$range · All day" else "All day"
+        event.firstDay != event.lastDay ->
+            "${event.firstDay.short()} ${DoinFormatters.formatClockTime(event.startMinute, use24Hour)} – " +
+                "${event.lastDay.short()} ${DoinFormatters.formatClockTime(event.endMinute, use24Hour)}"
+        else -> (if (showDate) "$range · " else "") +
+            DoinFormatters.formatTimeRange(event.startMinute, event.endMinute, use24Hour)
+    }
+    Surface(
+        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
+        color = colors.sky.copy(alpha = 0.10f), border = BorderStroke(1.dp, colors.sky.copy(alpha = 0.35f))
+    ) {
+        Row(Modifier.padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(DoinIcons.CalendarOutline, "Google Calendar", tint = colors.sky, modifier = Modifier.size(20.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(event.title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                Text(time, style = MaterialTheme.typography.labelLarge, color = colors.sky)
+                if (event.location.isNotBlank()) {
+                    Text(event.location, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
                 }
             }
         }
@@ -913,6 +971,7 @@ private fun FreeGapCapsuleRow(
 
 @Composable
 private fun PlannerMonthGrid(
+    eventDays: Set<DoinDate>,
     selectedDate: DoinDate,
     today: DoinDate,
     tasks: List<TaskBlock>,
@@ -1041,21 +1100,23 @@ private fun PlannerMonthGrid(
                                 }
                             )
                             Spacer(modifier = Modifier.height(3.dp))
-                            if (dayTasks.isNotEmpty()) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(5.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            when {
-                                                isSelected -> colors.onLime
-                                                hasConflict -> colors.coral
-                                                else -> colors.lime
-                                            }
-                                        )
-                                )
-                            } else {
-                                Spacer(modifier = Modifier.size(5.dp))
+                            Row(
+                                modifier = Modifier.height(if (eventDays.isEmpty()) 5.dp else 13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                if (date in eventDays) {
+                                    Icon(DoinIcons.CalendarOutline, "Calendar events", modifier = Modifier.size(13.dp)
+                                        .background(colors.canvas, RoundedCornerShape(3.dp)), tint = colors.sky)
+                                }
+                                if (dayTasks.isNotEmpty()) {
+                                    val dot = when {
+                                        isSelected -> colors.onLime
+                                        hasConflict -> colors.coral
+                                        else -> colors.lime
+                                    }
+                                    Box(Modifier.size(5.dp).clip(CircleShape).background(dot))
+                                }
                             }
                         }
                     }

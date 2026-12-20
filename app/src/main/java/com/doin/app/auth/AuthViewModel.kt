@@ -1,5 +1,8 @@
 package com.doin.app.auth
 
+import com.doin.app.data.DeviceRecords
+import com.doin.app.data.LocalDeletion
+import com.google.firebase.firestore.ListenerRegistration
 import com.doin.app.reminders.TaskReminders
 import kotlinx.coroutines.Job
 import androidx.lifecycle.ViewModelStore
@@ -48,17 +51,72 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
     private var reminderUpdates: Job? = null
     private val models = ViewModelStore()
     internal val workspace = MutableStateFlow<Workspace?>(null)
+    private val local = LocalDeletion(app)
+    private val service = FirebaseDeletion(auth)
+    private var watch: ListenerRegistration? = null
+    internal val deletion = DeletionFlow(service, ::erase)
+
+    private fun erase(uid: String, status: String) {
+        if (workspace.value?.uid == uid) {
+            reminderUpdates?.cancel()
+            models.clear() // closes the UID journal, sync listeners and timer ticker
+            workspace.value = null
+        }
+        local.erase(uid, status)
+    }
+
+    internal fun submitDeletion(activity: Activity, provider: Provider, password: String, confirmed: Boolean) {
+        viewModelScope.launch {
+            deletion.confirm(provider, password, confirmed) {
+                try {
+                    googleToken(activity)
+                } catch (_: GetCredentialCancellationException) {
+                    null
+                }
+            }
+        }
+    }
+
+    internal fun monitor(uid: String) {
+        if (service.currentUid != uid || controller.state.value.account?.uid != uid) return
+        watch?.remove()
+        watch = service.watch(uid, { deletion.acknowledged(uid, it) }, { watch = null }) {
+            if (local.status(uid) == null) erase(uid, "unavailable")
+            if (auth.currentUser?.uid == uid) auth.signOut()
+        }
+    }
+
+    internal fun resumeMonitoring() {
+        if (watch == null) controller.state.value.account?.uid?.let(::monitor)
+    }
 
     init {
+        DeviceRecords.removeLegacyMarkers(app)
         auth.addAuthStateListener(listener)
         viewModelScope.launch {
             controller.state.map { it.showForm to it.account?.uid }.distinctUntilChanged().collect { (form, uid) ->
+                watch?.remove()
+                watch = null
+                deletion.bind(uid)
                 reminderUpdates?.cancel()
                 if (form || workspace.value != null) TaskReminders.deactivate(app)
                 workspace.value?.model?.pauseForAccountChange()
                 models.clear()
                 workspace.value = null
                 if (!form) {
+                    if (uid != null) {
+                        if (service.currentUid != uid) return@collect
+                        val lock = local.status(uid)
+                        if (lock == "unavailable") {
+                            auth.signOut()
+                            return@collect
+                        }
+                        monitor(uid)
+                        if (lock != null) {
+                            deletion.acknowledged(uid, lock)
+                            return@collect
+                        }
+                    }
                     val store = if (uid == null) SharedPreferencesDoinStore(app) else AccountStore(app, uid)
                     val provider = ViewModelProvider(models, DoinViewModel.Factory(store, alarm = com.doin.app.focus.FocusAlarm(app, uid)))
                     val model = provider[DoinViewModel::class.java]
@@ -82,6 +140,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
     }
 
     override fun onCleared() {
+        watch?.remove()
         models.clear()
         auth.removeAuthStateListener(listener)
     }
@@ -95,18 +154,21 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
         task.addOnCompleteListener { done(it.exception?.failure()) }
     }
 
+    private suspend fun googleToken(activity: Activity): String? {
+        val option = GetSignInWithGoogleOption.Builder(
+            activity.getString(R.string.default_web_client_id)
+        ).build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+        val result = credentials.getCredential(activity, request).credential
+        return if (result is CustomCredential &&
+            result.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+        ) GoogleIdTokenCredential.createFrom(result.data).idToken else null
+    }
+
     suspend fun pickGoogle(activity: Activity) {
         if (!controller.startGoogle()) return
         try {
-            val option = GetSignInWithGoogleOption.Builder(
-                activity.getString(R.string.default_web_client_id)
-            ).build()
-            val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-            val result = credentials.getCredential(activity, request).credential
-            val token = if (result is CustomCredential &&
-                result.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
-            ) GoogleIdTokenCredential.createFrom(result.data).idToken else null
-            controller.googleResult(token)
+            controller.googleResult(googleToken(activity))
         } catch (_: GetCredentialCancellationException) {
             controller.googleResult(null, Failure.Cancelled)
         } catch (e: CancellationException) {

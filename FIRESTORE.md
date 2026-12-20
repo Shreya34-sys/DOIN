@@ -5,7 +5,7 @@ Before using real data, verify the existing `doin-4e4e0` project and its `(defau
 Run from the project directory with the Firebase CLI, Java and Node installed.
 
 ```powershell
-firebase.cmd emulators:exec --only firestore --project demo-doin "node tests/rules.mjs"
+firebase.cmd emulators:exec --only auth,firestore --project demo-doin "node tests/rules.mjs"
 .\gradlew.bat :app:testDebugUnitTest :app:assembleDebug
 ```
 

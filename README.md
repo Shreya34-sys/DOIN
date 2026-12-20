@@ -244,7 +244,7 @@ sh gradlew :app:assembleDebug
 With Node.js and the Firebase CLI installed, run the rules suite separately.
 
 ```sh
-firebase emulators:exec --only firestore --project demo-doin "node tests/rules.mjs"
+firebase emulators:exec --only auth,firestore --project demo-doin "node tests/rules.mjs"
 ```
 
 For a device check, enable **Profile → Notifications → Task reminders**, schedule a task a few minutes ahead and lock the screen. Verify one alert opens the right block. Repeat with a task completed before its start, then check a one-minute Custom Focus timer separately.

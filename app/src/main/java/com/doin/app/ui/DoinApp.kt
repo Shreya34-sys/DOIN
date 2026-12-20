@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,6 +61,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +74,7 @@ import com.doin.app.model.RoutineTemplate
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
 import com.doin.app.screentime.ScreenTimeControl
+import com.doin.app.calendar.CalendarControl
 import com.doin.app.ui.components.DoinBottomNavPill
 import com.doin.app.ui.components.DoinFormatters
 import com.doin.app.ui.components.TaskEditorInitial
@@ -97,7 +100,6 @@ sealed interface ActiveSheet {
     data object EditIdentity : ActiveSheet
     data object EditGoalsSchedule : ActiveSheet
     data object ManageCategories : ActiveSheet
-    data class IntegrationInfo(val title: String, val detail: String) : ActiveSheet
 }
 
 sealed interface ActiveDialog {
@@ -151,6 +153,8 @@ fun DoinApp(
     deviceSummary: () -> String = { "" },
     configureSync: (Boolean, Boolean) -> Unit = { _, _ -> },
     onAccountAction: () -> Unit = {},
+    onDeleteAccount: () -> Unit = {},
+    calendar: CalendarControl? = null,
     screenTime: ScreenTimeControl? = null
 ) {
     val colors = DoinTheme.colors
@@ -234,12 +238,15 @@ fun DoinApp(
             }
         }
     ) { innerPadding ->
+        // Scaffold measures the floating pill, its margins and navigation bar inset.
+        // Keep every tab's scroll viewport above it, including during transitions.
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = innerPadding.calculateTopPadding())
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .clipToBounds()
         ) {
-            val bottomPadding = innerPadding.calculateBottomPadding()
             Crossfade(
                 targetState = state.selectedTab,
                 animationSpec = tween(durationMillis = 160),
@@ -251,7 +258,6 @@ fun DoinApp(
                             state = state,
                             nowWallMsFlow = nowWallMsFlow,
                             use24Hour = use24Hour,
-                            contentBottomPadding = bottomPadding,
                             onSelectDate = onSelectDate,
                             onOpenNotifications = { activeSheet = ActiveSheet.Notifications },
                             onOpenProfile = { onSelectTab(DoinTab.PROFILE) },
@@ -282,11 +288,11 @@ fun DoinApp(
                         )
 
                         DoinTab.PLANNER -> PlannerScreen(
+                            calendarEvents = calendar?.events.orEmpty(),
                             targetTask = plannerTarget,
                             onTargetShown = onTargetShown,
                             state = state,
                             use24Hour = use24Hour,
-                            contentBottomPadding = bottomPadding,
                             onSelectDate = onSelectDate,
                             onSelectMode = onSelectPlannerMode,
                             onOpenCopyDay = { activeSheet = ActiveSheet.CopyDay },
@@ -318,7 +324,6 @@ fun DoinApp(
                         DoinTab.FOCUS -> FocusScreen(
                             state = state,
                             nowWallMsFlow = nowWallMsFlow,
-                            contentBottomPadding = bottomPadding,
                             onOpenTaskPicker = { activeSheet = ActiveSheet.TaskPicker },
                             onOpenRainUnavailableInfo = { activeDialog = ActiveDialog.RainUnavailable },
                             onSelectMode = onSelectFocusMode,
@@ -332,14 +337,15 @@ fun DoinApp(
                         DoinTab.INSIGHTS -> InsightsScreen(
                             screenTime = screenTime,
                             state = state,
-                            contentBottomPadding = bottomPadding,
                             onSelectPeriod = onSelectInsightsPeriod,
                             onOpenScoreInfo = { activeDialog = ActiveDialog.ScoreFormulaInfo }
                         )
 
                         DoinTab.PROFILE -> ProfileScreen(
+                            calendar = calendar,
                             screenTime = screenTime,
                             onAccountAction = onAccountAction,
+                            onDeleteAccount = onDeleteAccount,
                             sync = sync,
                             deviceSummary = deviceSummary,
                             configureSync = configureSync,
@@ -348,13 +354,9 @@ fun DoinApp(
                             notificationRefresh = notificationRefresh,
                             taskReminders = taskReminders,
                             onTaskReminders = onTaskReminders,
-                            contentBottomPadding = bottomPadding,
                             onEditIdentity = { activeSheet = ActiveSheet.EditIdentity },
                             onEditGoalsSchedule = { activeSheet = ActiveSheet.EditGoalsSchedule },
                             onTogglePersonalGoal = onTogglePersonalGoal,
-                            onOpenIntegrationInfo = { title, detail ->
-                                activeSheet = ActiveSheet.IntegrationInfo(title, detail)
-                            },
                             onOpenManageCategories = { activeSheet = ActiveSheet.ManageCategories },
                             onOpenRoutineTemplates = { activeSheet = ActiveSheet.Templates },
                             onToggleNotifications = onSetNotificationsEnabled,
@@ -490,14 +492,6 @@ fun DoinApp(
             )
         }
 
-        is ActiveSheet.IntegrationInfo -> {
-            IntegrationInfoSheet(
-                title = sheet.title,
-                detail = sheet.detail,
-                onDismiss = { activeSheet = null }
-            )
-        }
-
         null -> Unit
     }
 
@@ -598,14 +592,15 @@ private fun NotificationsSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                itemVerticalAlignment = Alignment.CenterVertically
             ) {
                 Text("Notifications", style = MaterialTheme.typography.titleLarge)
                 if (state.unreadNotificationCount > 0) {
@@ -1438,47 +1433,6 @@ private fun ManageCategoriesSheet(
                     .height(48.dp)
             ) {
                 Text("Add Category", fontWeight = FontWeight.SemiBold)
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun IntegrationInfoSheet(
-    title: String,
-    detail: String,
-    onDismiss: () -> Unit
-) {
-    val colors = DoinTheme.colors
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = colors.surfaceStandard,
-        contentColor = colors.textPrimary
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(title, style = MaterialTheme.typography.titleLarge)
-            Text(detail, style = MaterialTheme.typography.bodyLarge, color = colors.textSecondary)
-            Button(
-                onClick = onDismiss,
-                shape = RoundedCornerShape(50),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.lime,
-                    contentColor = colors.onLime
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Text("Close", fontWeight = FontWeight.SemiBold)
             }
         }
     }

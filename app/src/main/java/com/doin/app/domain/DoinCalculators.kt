@@ -3,6 +3,8 @@ package com.doin.app.domain
 import com.doin.app.model.ActiveTimerState
 import com.doin.app.model.DoinDate
 import com.doin.app.model.FocusMode
+import com.doin.app.data.DEVICE_PREFIX
+import com.doin.app.data.deviceOnly
 import com.doin.app.model.FocusSessionRecord
 import com.doin.app.model.FocusTimerStatus
 import com.doin.app.model.InsightsPeriod
@@ -129,20 +131,21 @@ object DoinCalculators {
 
     fun computeFreeGaps(
         blocks: List<TaskBlock>,
-        minGapMinutes: Int = 15
+        minGapMinutes: Int = 15,
+        busyIntervals: List<Pair<Int, Int>> = emptyList()
     ): List<FreeTimeSlot> {
-        if (blocks.size < 2) return emptyList()
-        val sorted = blocks.sortedWith(compareBy<TaskBlock> { it.startMinute }.thenBy { it.endMinute })
+        if (blocks.size + busyIntervals.size < 2) return emptyList()
+        val sorted = (blocks.map { it.startMinute to it.endMinute } + busyIntervals).sortedBy { it.first }
         val merged = mutableListOf<Pair<Int, Int>>()
-        for (block in sorted) {
+        for ((start, end) in sorted) {
             if (merged.isEmpty()) {
-                merged.add(block.startMinute to block.endMinute)
+                merged.add(start to end)
             } else {
                 val last = merged.last()
-                if (block.startMinute <= last.second) {
-                    merged[merged.lastIndex] = last.first to max(last.second, block.endMinute)
+                if (start <= last.second) {
+                    merged[merged.lastIndex] = last.first to max(last.second, end)
                 } else {
-                    merged.add(block.startMinute to block.endMinute)
+                    merged.add(start to end)
                 }
             }
         }
@@ -762,7 +765,7 @@ object TimerEngine {
         val linkedTask = timer.taskId?.let { id -> tasks.firstOrNull { it.id == id } }
         val record = if (!timer.mode.isBreak && cappedElapsed >= 1000L) {
             FocusSessionRecord(
-                id = newSessionId,
+                id = if (timer.taskId.deviceOnly()) DEVICE_PREFIX + newSessionId else newSessionId,
                 taskId = linkedTask?.id,
                 categoryId = linkedTask?.categoryId ?: "study",
                 dateIso = dateIso,

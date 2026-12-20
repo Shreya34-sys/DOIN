@@ -10,7 +10,6 @@ import android.provider.Settings
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -68,7 +67,7 @@ class ScreenTimeInsightsTest {
         compose.setContent {
             DOINTheme(darkTheme = true, dynamicColor = false) {
                 val control = rememberScreenTimeControl(null, owner.lifecycle, refresh.intValue)
-                InsightsScreen(state, 0.dp, {}, {}, screenTime = control)
+                InsightsScreen(state, {}, {}, screenTime = control)
             }
         }
         compose.onNodeWithText("Screen time today").performScrollTo().assertIsDisplayed()

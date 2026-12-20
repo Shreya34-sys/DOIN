@@ -3,6 +3,16 @@ package com.doin.app.data
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.*
 
+// The per-UID journal is the offline store. A shared SDK disk cache cannot be
+// erased for one account without also removing other accounts' cached data.
+internal val doinFirestore by lazy {
+    FirebaseFirestore.getInstance().apply {
+        firestoreSettings = FirebaseFirestoreSettings.Builder()
+            .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+            .build()
+    }
+}
+
 // The UID journal owns offline writes. Transactions recheck the winning revision on
 // the server so reconnects cannot overwrite a concurrent delete or repeat an import.
 internal class FirestoreSync(private val uid: String, private val store: AccountStore) {
@@ -36,7 +46,7 @@ internal class FirestoreSync(private val uid: String, private val store: Account
     fun start() {
         runCatching {
             require(uid.isNotBlank() && '/' !in uid && current())
-            user = FirebaseFirestore.getInstance().collection("users").document(uid)
+            user = doinFirestore.collection("users").document(uid)
             settings.forEach { path ->
                 listeners += user.collection("settings").document(path.substringAfter('/'))
                     .addSnapshotListener(MetadataChanges.INCLUDE) { doc, error ->

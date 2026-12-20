@@ -513,31 +513,6 @@ object DoinIcons {
         }
     }
 
-    val MailOutline: ImageVector by lazy {
-        outlinedIcon("MailOutline") {
-            path(
-                stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.8f,
-                strokeLineCap = StrokeCap.Round,
-                strokeLineJoin = StrokeJoin.Round
-            ) {
-                moveTo(4.5f, 6.5f)
-                horizontalLineTo(19.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 21f, 8f)
-                verticalLineTo(16f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 19.5f, 17.5f)
-                horizontalLineTo(4.5f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 3f, 16f)
-                verticalLineTo(8f)
-                arcTo(1.5f, 1.5f, 0f, false, true, 4.5f, 6.5f)
-                close()
-                moveTo(4f, 7.5f)
-                lineTo(12f, 13f)
-                lineTo(20f, 7.5f)
-            }
-        }
-    }
-
     val HourglassOutline: ImageVector by lazy {
         outlinedIcon("HourglassOutline") {
             path(
