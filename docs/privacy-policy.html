@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#171717">
+  <meta name="description" content="Privacy Policy for the DOIN Android app.">
+  <title>Privacy Policy | DOIN</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #241f35;
+      --muted: #625e6e;
+      --lime: #c7f431;
+      --paper: #f7f8f2;
+      --surface: #fff;
+      --line: #e5e7dc;
+      --link: #414f00;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font: 1rem/1.7 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--link); text-underline-offset: .18em; }
+    a:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+
+    .masthead {
+      background: #171717;
+      color: #fff;
+      border-bottom: 5px solid var(--lime);
+    }
+
+    .masthead-inner, main, footer {
+      width: min(100% - 2rem, 52rem);
+      margin-inline: auto;
+    }
+
+    .masthead-inner { padding: 1.15rem 0; }
+    .brand { color: var(--lime); font-size: 1.15rem; font-weight: 850; letter-spacing: .12em; }
+    .tagline { margin-left: .75rem; color: #e5e5e5; font-size: .9rem; }
+
+    main { padding: 2.5rem 0 3rem; }
+
+    .intro, article {
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      background: var(--surface);
+      box-shadow: 0 8px 28px rgb(36 31 53 / 5%);
+    }
+
+    .intro { padding: clamp(1.25rem, 5vw, 2.5rem); }
+    h1 { margin: 0; font-size: clamp(2rem, 7vw, 3rem); line-height: 1.15; letter-spacing: -.035em; }
+    .updated { margin: .75rem 0 1.25rem; color: var(--muted); font-size: .92rem; }
+    .intro p:last-child { margin-bottom: 0; }
+
+    nav {
+      margin: 1.25rem 0;
+      padding: 1.25rem clamp(1.25rem, 5vw, 2rem);
+      border-radius: 1rem;
+      background: #eef4d9;
+    }
+
+    nav h2 { margin: 0 0 .4rem; font-size: 1.05rem; }
+    nav ol { margin: 0; padding-left: 1.35rem; columns: 2; column-gap: 2rem; }
+    nav li { break-inside: avoid; padding: .12rem 0; }
+
+    article { padding: clamp(1.25rem, 5vw, 2.5rem); }
+    section + section { margin-top: 1.8rem; padding-top: 1.5rem; border-top: 1px solid var(--line); }
+    h2 { margin: 0 0 .55rem; font-size: 1.3rem; line-height: 1.3; }
+    p { margin: .5rem 0; }
+    ul { padding-left: 1.35rem; }
+    li + li { margin-top: .35rem; }
+    .note { padding: .85rem 1rem; border-left: 4px solid var(--lime); background: #f7f9ef; }
+
+    footer { padding: 0 0 2rem; color: var(--muted); font-size: .88rem; }
+
+    @media (max-width: 36rem) {
+      .tagline { display: block; margin: .15rem 0 0; }
+      main { padding-top: 1.25rem; }
+      nav ol { columns: 1; }
+    }
+
+    @media print {
+      body { background: white; }
+      .intro, article { box-shadow: none; }
+      nav { break-inside: avoid; }
+      a { color: inherit; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <span class="brand">DOIN</span>
+      <span class="tagline">Plan it. Focus on it. Get it DOIN.</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="intro">
+      <h1>Privacy Policy</h1>
+      <p class="updated">For DOIN (Android package: com.doin.app)<br>Last updated: December 21, 2026</p>
+      <p>This policy explains what information DOIN handles, where it is stored, and the choices available to you. DOIN is a planning and focus app. Cloud synchronization is optional; the app can also be used in an offline workspace.</p>
+    </div>
+
+    <nav aria-label="Contents">
+      <h2>Contents</h2>
+      <ol>
+        <li><a href="#introduction">Introduction</a></li>
+        <li><a href="#information">Information We Collect</a></li>
+        <li><a href="#authentication">Google Sign-In and Email Authentication</a></li>
+        <li><a href="#tasks">Tasks, Planner and Focus Session Data</a></li>
+        <li><a href="#screen-time">Screen Time and Usage Access Permission</a></li>
+        <li><a href="#offline">Offline Mode and Local Data Storage</a></li>
+        <li><a href="#services">Firebase and Third-Party Services</a></li>
+        <li><a href="#use">How We Use Information</a></li>
+        <li><a href="#security">Data Security and Retention</a></li>
+        <li><a href="#deletion">Account and Data Deletion</a></li>
+        <li><a href="#children">Children's Privacy</a></li>
+        <li><a href="#rights">User Privacy Rights</a></li>
+        <li><a href="#changes">Changes to This Privacy Policy</a></li>
+        <li><a href="#contact">Contact Information</a></li>
+      </ol>
+    </nav>
+
+    <article>
+      <section id="introduction">
+        <h2>1. Introduction</h2>
+        <p>This Privacy Policy applies to the DOIN Android application, package name <strong>com.doin.app</strong>. It describes the app behavior present in the project as of the date above. Optional features only handle the information needed when you choose to use them.</p>
+      </section>
+
+      <section id="information">
+        <h2>2. Information We Collect</h2>
+        <p>DOIN handles information you enter or choose to connect, including:</p>
+        <ul>
+          <li><strong>Account information:</strong> Firebase user ID and the email address, display name, and sign-in provider associated with your account, when provided by your sign-in method.</li>
+          <li><strong>Planner information:</strong> task titles and notes, dates and times, completion and recurrence status, categories, routines, profile goals and schedule preferences.</li>
+          <li><strong>Focus information:</strong> focus session mode, start and end times, duration, date, and any task or category association.</li>
+          <li><strong>Optional device information:</strong> selected calendar event details and today's app-usage totals, which are read from Android on your device as described below.</li>
+          <li><strong>App preferences:</strong> theme, notification preference, and whether optional calendar or screen-time features are enabled for a profile on that device.</li>
+        </ul>
+        <p>DOIN does not request access to your contacts, photos, or device location for the features reviewed. The project does not include a separate advertising or analytics SDK. Firebase and Google may process service and network information needed to provide their sign-in and database services.</p>
+        <p>Android permissions support optional features: <strong>READ_CALENDAR</strong> lets you choose calendars and display their events in Planner; <strong>PACKAGE_USAGE_STATS</strong> is the special Usage Access permission described below; <strong>POST_NOTIFICATIONS</strong> allows task and focus alerts; <strong>SCHEDULE_EXACT_ALARM</strong> supports scheduled reminders and focus alerts; and <strong>RECEIVE_BOOT_COMPLETED</strong> lets DOIN restore scheduled reminders after a device restart. Alerts and schedules are handled on the device. Firebase features use network access supplied by the app's dependencies.</p>
+      </section>
+
+      <section id="authentication">
+        <h2>3. Google Sign-In and Email Authentication</h2>
+        <p>You may create or access an account with Google Sign-In or an email address and password. Google sign-in uses Android Credential Manager and Firebase Authentication. Email credentials are sent to Firebase Authentication for account creation, sign-in, or password reset. DOIN does not place your password or Google ID token in its planner records.</p>
+        <p>Firebase Authentication processes account credentials and account identifiers. The app may use the account email address and display name to show which account is active. You can also use DOIN without signing in.</p>
+      </section>
+
+      <section id="tasks">
+        <h2>4. Tasks, Planner and Focus Session Data</h2>
+        <p>Tasks, their notes and schedules, categories, routine templates, profile planning preferences, and completed focus-session records are saved in the selected DOIN workspace. A signed-in workspace can synchronize these records to Cloud Firestore only after you enable account sync on that device. Sync can be turned off in the profile. A task or session may contain personal information if you choose to include it in a title or note.</p>
+        <p>The app does not upload the Android calendar events shown in Planner or the screen-time report to its Firestore sync records.</p>
+      </section>
+
+      <section id="screen-time">
+        <h2>5. Screen Time and Usage Access Permission</h2>
+        <p>If you enable Screen Time in Insights, Android asks you to grant DOIN the special <strong>Usage Access</strong> permission in system settings. DOIN reads app names and foreground activity times from the device to estimate usage for the current day and compare it with your focus sessions. The report is calculated on the device, is not saved as a history by DOIN, and is not synchronized to Firebase.</p>
+        <p>You can turn the feature off in DOIN and revoke Usage Access in Android settings. Turning it off in DOIN hides the report for that profile; Android permission must be revoked separately if you want to stop access for the app on the device.</p>
+      </section>
+
+      <section id="offline">
+        <h2>6. Offline Mode and Local Data Storage</h2>
+        <p>DOIN saves workspace data locally on your device using Android app storage. The offline workspace stays separate from signed-in account workspaces. Signed-in data is also stored locally so the app can work offline and keep edits pending until synchronization is available. App timers, reminder schedules, selected calendars, and feature preferences may also be stored on the device.</p>
+        <p>Android backup or device-transfer settings may copy eligible app data. DOIN excludes certain device-only preferences from Android backup and transfer, but other local workspace data may be eligible under your device's backup settings. DOIN does not control Android's backup service. Data on a device that is offline, signed out, uninstalled, or no longer accessible may not be removable remotely.</p>
+      </section>
+
+      <section id="services">
+        <h2>7. Firebase and Third-Party Services</h2>
+        <p>DOIN uses Firebase Authentication for account sign-in and Cloud Firestore for optional account synchronization and deletion requests. Google services also provide Google Sign-In and Android calendar access when you choose those features. Calendar events come from calendars already synced to your device and remain on the device in DOIN's implementation.</p>
+        <p>Firebase services are provided by Google and are subject to Google's terms and privacy information: <a href="https://firebase.google.com/support/privacy">Firebase privacy and security</a> and <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. Google account sync may make calendar data available through Android's calendar provider; DOIN reads selected calendar data on the device. The Firebase Spark plan does not change the information described in this policy. DOIN does not control the independent privacy practices of these providers.</p>
+      </section>
+
+      <section id="use">
+        <h2>8. How We Use Information</h2>
+        <p>DOIN uses information to provide sign-in, save and synchronize your chosen workspace, organize your plan, calculate focus and progress summaries, display optional on-device calendar and screen-time information, schedule reminders, and respond to account-deletion requests. The project does not implement advertising or use planner information for targeted advertising.</p>
+      </section>
+
+      <section id="security">
+        <h2>9. Data Security and Retention</h2>
+        <p>Local workspace data remains in app storage until it is removed from the device, cleared by you or the operating system, or removed through the relevant account cleanup. Cloud-synced information remains in Firebase until it is deleted or the account is removed. Pending offline edits remain on the device until synchronized or cleared.</p>
+        <p>DOIN uses Firebase account-based access and app storage, but no method of storage or transmission can be guaranteed completely secure. The app's source includes Firestore access rules and a deletion processor; this repository cannot confirm the production Firebase rules, service configuration, backups, or processor availability.</p>
+        <p>A minimal account-ID deletion marker and completion time are retained indefinitely by the deletion design to prevent old devices from restoring deleted account data. This marker is separate from the deleted planner records. A disconnected device may retain local copies, and Android backups or copies outside DOIN may not be erased by an account deletion request.</p>
+      </section>
+
+      <section id="deletion">
+        <h2>10. Account and Data Deletion</h2>
+        <p>To request deletion of a signed-in DOIN account, open <strong>Profile → Delete Account</strong>, verify the sign-in method shown, and confirm the request. The app requires recent authentication. The project is designed to block new writes and synchronization for that account after Firebase accepts a request, provided the production Firestore rules have been deployed as intended. A trusted server-side processor then removes the account's Firestore records and Firebase Authentication identity. The app reports completion only after it receives confirmation.</p>
+        <p>Deletion is not necessarily immediate. The processor must be deployed, running, and able to reach Firebase; a request can remain pending if it is unavailable. The project source contains a processor implementation, but its production deployment and availability have not been verified. If your request remains pending, contact <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a>.</p>
+        <p>When a connected device confirms completed deletion, DOIN removes that account's local workspace data and associated reminders and preferences from that device. A separate offline workspace, other DOIN accounts, your Google account, original calendar events, Android usage records, and data on inaccessible devices are not deleted by this process. The deletion marker described above remains.</p>
+      </section>
+
+      <section id="children">
+        <h2>11. Children's Privacy</h2>
+        <p>DOIN does not include an age-verification feature. We do not knowingly ask children to provide personal information. If you are a parent or guardian and believe a child has provided personal information through DOIN, contact us at <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a> so we can review the request and take appropriate action.</p>
+      </section>
+
+      <section id="rights">
+        <h2>12. User Privacy Rights</h2>
+        <p>Depending on where you live, privacy laws may give you rights to request access to, correction of, deletion of, or limits on the use of personal information. You can edit information in DOIN, manage optional Android permissions in system settings, turn off account sync, and request account deletion in the app. For other privacy requests, contact <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a>. We may need to verify your account before responding.</p>
+      </section>
+
+      <section id="changes">
+        <h2>13. Changes to This Privacy Policy</h2>
+        <p>We may update this policy when DOIN's features or data practices change. We will update the date at the top when a revision is published. Please review this page periodically. If a change requires notice or consent under applicable law, we will provide it as required.</p>
+      </section>
+
+      <section id="contact">
+        <h2>14. Contact Information</h2>
+        <p>For privacy questions, data requests, or deletion assistance, contact DOIN at <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a>.</p>
+      </section>
+    </article>
+  </main>
+
+  <footer>
+    <p>DOIN · Privacy Policy · Last updated December 21, 2026</p>
+  </footer>
+</body>
+</html>
