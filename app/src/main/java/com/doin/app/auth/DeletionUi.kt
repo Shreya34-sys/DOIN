@@ -3,7 +3,6 @@ package com.doin.app.auth
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -19,75 +18,63 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.SecureFlagPolicy
 import com.doin.app.ui.theme.DoinTheme
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun DeletionDialog(
     account: Account, state: DeletionState, cancel: () -> Unit,
-    submit: (Provider, String, Boolean) -> Unit
+    confirm: (String) -> Unit, verify: (Provider, String) -> Unit,
+    retryCleanup: () -> Unit = {}, reconnect: () -> Unit = {}, close: () -> Unit = {}
 ) {
     val colors = DoinTheme.colors
-    val sending = state.step == DeletionStep.Submitting
-    var provider by remember(account.uid) { mutableStateOf(state.providers.firstOrNull()) }
-    var password by remember(account.uid) { mutableStateOf("") }
-    var confirmed by remember(account.uid) { mutableStateOf(false) }
+    val sending = state.step == DeletionStep.Submitting || state.locked
+    if (state.locked) Surface(Modifier.fillMaxSize(), color = colors.canvas) {}
     Dialog(
         onDismissRequest = { if (!sending) cancel() },
         properties = DialogProperties(securePolicy = SecureFlagPolicy.SecureOn,
             dismissOnBackPress = !sending, dismissOnClickOutside = false, usePlatformDefaultWidth = false)
     ) {
         Surface(
-            modifier = Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 460.dp),
+            modifier = Modifier.safeDrawingPadding().imePadding().padding(16.dp).widthIn(max = 420.dp),
             shape = RoundedCornerShape(24.dp), color = colors.surfaceStandard, contentColor = colors.textPrimary
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Delete Account", style = MaterialTheme.typography.titleLarge, color = colors.coral)
-                Text(account.email ?: account.name ?: account.uid, style = MaterialTheme.typography.titleMedium)
-                when (state.step) {
-                    DeletionStep.Confirm -> {
-                        Text("Once the server accepts your request, you can’t undo it. Sync stops and this account’s local data, including unsynced edits, is erased. Other signed-in devices clear their copies when they receive the request.")
-                        Text("DOIN will permanently erase your sign-in, profile, tasks, focus history, templates, settings and integration selections. Deletion is final after cloud data and sign-in removal are verified. A minimal account ID record blocks stale uploads.")
-                        Text("Continue offline data, other DOIN accounts, your Google account, original calendar events and phone usage records stay intact.")
-                        if (provider == null) Text("No supported sign-in method is available.")
-                        if (state.providers.size > 1) state.providers.forEach { option ->
-                            Row(Modifier.fillMaxWidth().selectable(provider == option, role = Role.RadioButton,
-                                onClick = { provider = option; password = ""; confirmed = false }),
-                                verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(provider == option, onClick = null)
-                                Text(if (option == Provider.Password) "Password" else "Google", Modifier.padding(12.dp))
-                            }
-                        }
-                        if (provider == Provider.Password) {
-                            OutlinedTextField(
-                                value = password, onValueChange = { password = it },
-                                label = { Text("Current password") }, singleLine = true,
-                                modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
-                            )
-                        }
-                        if (provider == Provider.Google) Text("Verify with the same Google account to submit this request.")
-                        Row(Modifier.fillMaxWidth().toggleable(confirmed, role = Role.Checkbox,
-                            onValueChange = { confirmed = it }), verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(confirmed, onCheckedChange = null)
-                            Text("I understand and want to permanently delete this DOIN account.", Modifier.padding(10.dp))
-                        }
-                        Button(
-                            enabled = confirmed && provider != null && (provider != Provider.Password || password.isNotEmpty()),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.coral, contentColor = colors.canvas),
-                            onClick = {
-                                provider?.let { submit(it, password, confirmed) }
-                                password = ""
-                                confirmed = false
-                            }
-                        ) {
-                            Text(if (provider == Provider.Google) "Verify with Google and request deletion" else "Request permanent deletion")
-                        }
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    state.cleanupFailed -> {
+                        Text("Free up space on this phone to finish local cleanup. Your account is locked.")
+                        OutlinedButton(onClick = retryCleanup) { Text("Retry device cleanup") }
                     }
-                    DeletionStep.Verifying -> Text("Verifying your account…")
-                    DeletionStep.Submitting -> Text("Waiting for server confirmation…")
-                    DeletionStep.Failed -> Text(state.message.orEmpty())
-                    else -> Unit
+                    sending -> DeletionProgress(state.locked, reconnect, close)
+                    state.step == DeletionStep.Failed -> Text(state.message.orEmpty())
+                    state.step == DeletionStep.Verifying -> {
+                        CircularProgressIndicator(color = colors.coral)
+                        Text("Verifying your account…")
+                    }
+                    state.step == DeletionStep.Confirm -> {
+                        var typed by remember(account.uid) { mutableStateOf("") }
+                        Text("Delete this account?", style = MaterialTheme.typography.titleLarge)
+                        Text(account.email ?: account.name ?: account.uid, style = MaterialTheme.typography.titleMedium)
+                        Text("This permanently deletes your DOIN account and its data, including unsynced changes. You can’t undo it.")
+                        Text("Other DOIN accounts, Continue offline, your Google account, calendar events and phone usage records stay intact.",
+                            style = MaterialTheme.typography.bodySmall)
+                        OutlinedTextField(
+                            value = typed, onValueChange = { typed = it },
+                            label = { Text("Type DELETE") }, singleLine = true,
+                            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Button(
+                            enabled = typed == "DELETE", modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.coral, contentColor = colors.canvas),
+                            onClick = { confirm(typed) }
+                        ) { Text("Delete Account") }
+                    }
+                    state.step == DeletionStep.Credentials -> {
+                        Text("Verify your account", style = MaterialTheme.typography.titleLarge)
+                        Text(account.email ?: account.name ?: account.uid)
+                        Credentials(state.providers, verify)
+                    }
                 }
                 if (!sending) TextButton(onClick = cancel, modifier = Modifier.fillMaxWidth()) {
                     Text(if (state.step == DeletionStep.Failed) "Close" else "Cancel", color = colors.textPrimary)
@@ -98,17 +85,52 @@ internal fun DeletionDialog(
 }
 
 @Composable
-internal fun DeletionStatus(step: DeletionStep, refresh: () -> Unit, leave: () -> Unit) {
+private fun Credentials(providers: List<Provider>, verify: (Provider, String) -> Unit) {
     val colors = DoinTheme.colors
-    Surface(Modifier.fillMaxSize(), color = colors.canvas, contentColor = colors.textPrimary) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            val done = step == DeletionStep.Completed
-            Text(if (done) "Account deleted" else "Deletion pending", style = MaterialTheme.typography.headlineSmall)
-            Text(if (done) "DOIN verified removal of this account and its cloud data."
-                else "Your request was accepted. This device’s account workspace was removed. Cloud deletion has not been confirmed. Signing out won’t cancel the request.")
-            if (!done) OutlinedButton(onClick = refresh) { Text("Check status") }
-            Button(onClick = leave) { Text(if (done) "Continue" else "Sign out") }
+    var provider by remember { mutableStateOf(providers.first()) }
+    var password by remember { mutableStateOf("") }
+    if (providers.size > 1) providers.forEach { option ->
+        Row(Modifier.fillMaxWidth().selectable(provider == option, role = Role.RadioButton,
+            onClick = { provider = option; password = "" }), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(provider == option, onClick = null)
+            Text(if (option == Provider.Password) "Password" else "Google", Modifier.padding(12.dp))
+        }
+    }
+    if (provider == Provider.Password) {
+        OutlinedTextField(
+            value = password, onValueChange = { password = it },
+            label = { Text("Current password") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+        )
+    }
+    Button(
+        enabled = provider == Provider.Google || password.isNotEmpty(),
+        modifier = Modifier.fillMaxWidth(),
+        colors = ButtonDefaults.buttonColors(containerColor = colors.coral, contentColor = colors.canvas),
+        onClick = { verify(provider, password); password = "" }
+    ) { Text(if (provider == Provider.Google) "Verify with Google and delete" else "Verify and delete") }
+}
+
+@Composable
+private fun DeletionProgress(accepted: Boolean, reconnect: () -> Unit, close: () -> Unit) {
+    var delayed by remember(accepted) { mutableStateOf(false) }
+    LaunchedEffect(accepted) {
+        delay(12_000)
+        delayed = true
+        while (accepted) {
+            reconnect() // Only restores a lost listener. Never resubmit.
+            delay(30_000)
+        }
+    }
+    if (delayed) {
+        Text(if (accepted) "Deletion is taking longer. Your account is locked. Reopen DOIN when online to finish."
+            else "We’re still waiting for confirmation. Reopen DOIN when online before trying again.")
+        TextButton(onClick = close) { Text("Close app") }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 3.dp, color = DoinTheme.colors.coral)
+            Text("Deleting account…")
         }
     }
 }

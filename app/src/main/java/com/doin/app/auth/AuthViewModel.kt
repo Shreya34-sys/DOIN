@@ -56,18 +56,22 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
     private var watch: ListenerRegistration? = null
     internal val deletion = DeletionFlow(service, ::erase)
 
-    private fun erase(uid: String, status: String) {
+    private fun erase(uid: String, status: String): Boolean {
         if (workspace.value?.uid == uid) {
             reminderUpdates?.cancel()
             models.clear() // closes the UID journal, sync listeners and timer ticker
             workspace.value = null
         }
-        local.erase(uid, status)
+        return local.erase(uid, status)
     }
 
-    internal fun submitDeletion(activity: Activity, provider: Provider, password: String, confirmed: Boolean) {
+    internal fun confirmDeletion(typed: String) {
+        viewModelScope.launch { deletion.confirm(typed) }
+    }
+
+    internal fun verifyDeletion(activity: Activity, provider: Provider, password: String) {
         viewModelScope.launch {
-            deletion.confirm(provider, password, confirmed) {
+            deletion.verify(provider, password) {
                 try {
                     googleToken(activity)
                 } catch (_: GetCredentialCancellationException) {
@@ -81,7 +85,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
         if (service.currentUid != uid || controller.state.value.account?.uid != uid) return
         watch?.remove()
         watch = service.watch(uid, { deletion.acknowledged(uid, it) }, { watch = null }) {
-            if (local.status(uid) == null) erase(uid, "unavailable")
+            // A returning phone may have missed completion while offline. A
+            // definitive missing identity invalidates its workspace, never
+            // turn a generic sign-out or a network error into deletion.
+            if (local.status(uid) != "completed") erase(uid, "unavailable")
             if (auth.currentUser?.uid == uid) auth.signOut()
         }
     }
@@ -93,6 +100,9 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
     init {
         DeviceRecords.removeLegacyMarkers(app)
         auth.addAuthStateListener(listener)
+        viewModelScope.launch {
+            deletion.state.collect { controller.finishDeletion(it) }
+        }
         viewModelScope.launch {
             controller.state.map { it.showForm to it.account?.uid }.distinctUntilChanged().collect { (form, uid) ->
                 watch?.remove()

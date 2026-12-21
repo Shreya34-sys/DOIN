@@ -4,7 +4,6 @@ import com.doin.app.auth.AuthViewModel
 import com.doin.app.auth.AuthScreen
 import com.doin.app.auth.DeletionDialog
 import com.doin.app.auth.DeletionStep
-import com.doin.app.auth.DeletionStatus
 import com.doin.app.model.DoinTab
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -63,11 +62,13 @@ class MainActivity : ComponentActivity() {
             val workspace by auth.workspace.collectAsState()
             val deletion by auth.deletion.state.collectAsState()
             val active = workspace?.takeIf { !session.showForm && it.uid == session.account?.uid }
+            val lastTheme = remember(session.account?.uid) { mutableStateOf(true) }
             key(active?.uid, session.showForm) {
                 val model = active?.model
                 val state = model?.uiState?.collectAsState()?.value
                 val scope = rememberCoroutineScope()
-                val darkTheme = state?.data?.preferences?.darkMode ?: true
+                val darkTheme = state?.data?.preferences?.darkMode ?: if (deletion.locked) lastTheme.value else true
+                LaunchedEffect(darkTheme) { lastTheme.value = darkTheme }
                 val use24Hour = DateFormat.is24HourFormat(this)
                 val plannerTarget = remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(active, openTask.value) {
@@ -117,14 +118,15 @@ class MainActivity : ComponentActivity() {
                     }
                     val user = session.account
                     if (user != null && deletion.uid == user.uid) {
-                        if (deletion.locked) {
-                            DeletionStatus(deletion.step, { auth.monitor(user.uid) }, auth.controller::profileAction)
-                            return@DOINTheme
-                        }
                         if (deletion.step != DeletionStep.Idle) {
-                            DeletionDialog(user, deletion, auth.deletion::cancel) { provider, password, confirmed ->
-                                auth.submitDeletion(this@MainActivity, provider, password, confirmed)
-                            }
+                            DeletionDialog(user, deletion, auth.deletion::cancel, auth::confirmDeletion,
+                                verify = { provider, password ->
+                                    auth.verifyDeletion(this@MainActivity, provider, password)
+                                },
+                                retryCleanup = { auth.deletion.retryLocalCleanup(user.uid) },
+                                reconnect = auth::resumeMonitoring,
+                                close = { finish() })
+                            if (deletion.locked) return@DOINTheme
                         }
                     }
                     val viewModel = model ?: return@DOINTheme

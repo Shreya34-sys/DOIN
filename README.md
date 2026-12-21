@@ -175,6 +175,8 @@ DOIN/
 │       ├── test/                  Local JVM and Robolectric tests
 │       └── androidTest/           Device instrumentation test
 ├── gradle/                        Version catalog, JVM criteria and wrapper
+├── operator/                      Private Admin SDK deletion processor and runbook
+├── web/delete-account/             Browser deletion request page (unconfigured)
 ├── tests/rules.mjs                Firestore emulator checks
 ├── firebase.json                  Emulator and rules configuration
 ├── firestore.rules                Owner-only document access rules
@@ -260,6 +262,12 @@ For a device check, enable **Profile → Notifications → Task reminders**, sch
 Firebase Authentication handles sign-in. The app’s Firestore records exclude authentication credentials, active timer ticks and notification permissions. Task reminder opt-in is local to each profile on each device.
 
 The [security rules](firestore.rules) restrict access to the matching UID under `users/{uid}`. The app reads `settings/profile` and `settings/preferences` individually and stores tasks, finished sessions and templates in separate subcollections. **Synced** requires server confirmation with no pending edits.
+
+### Account deletion
+
+Signed-in users choose **Profile → Delete Account** and type `DELETE`. Only stale sessions need another sign-in check. The server blocks account writes on acceptance. A trusted worker automatically removes and verifies the user’s cloud records and Firebase identity. DOIN then erases that workspace and returns to login. If verification is delayed the workspace stays locked.
+
+The [operator guide](operator/README.md) covers Spark quotas, the required always-on host, recovery and release checks. The [browser request page](web/delete-account/index.html) works independently of Android once configured. Its public configuration and hosting are still pending. Play Console requires a verified public URL before release.
 
 ## Future roadmap
 

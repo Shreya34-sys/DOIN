@@ -33,12 +33,12 @@ class DeleteAccountCancelTest {
                     onToggleNotifications = {}, onToggleDarkMode = {})
                 if (open) DeletionDialog(account,
                     DeletionState(account.uid, DeletionStep.Confirm, listOf(Provider.Password)),
-                    { open = false }) { _,_,_ -> error("unexpected submission") }
+                    { open = false }, { error("unexpected submission") }, { _,_ -> error("unexpected verification") })
             }
         }
         compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Delete Account"))
         compose.onNodeWithText("Delete Account").performClick()
-        compose.onNodeWithText("Request permanent deletion").assertIsNotEnabled()
+        compose.onNode(hasText("Delete Account") and hasAnyAncestor(isDialog())).assertIsNotEnabled()
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
         compose.onNodeWithText("Cancel").assertDoesNotExist()
         compose.onNodeWithText("Delete Account").assertIsDisplayed()

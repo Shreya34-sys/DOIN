@@ -8,8 +8,8 @@
   body {font: 1.04rem/1.55 system-ui; max-width: 42rem; margin: 3rem auto; padding: 0 1rem; color: #241f35}
   h1,h2 {line-height:1.2} h2 {margin-top:1.8rem; font-size:1.35rem}
   label {display:block; margin: 1rem 0}
-  input:not([type=checkbox]),button {font:inherit; padding:.55rem; max-width:100%; box-sizing:border-box}
-  input:not([type=checkbox]) {display:block; width:100%}
+  input,button {font:inherit; padding:.55rem; max-width:100%; box-sizing:border-box}
+  input {display:block; width:100%}
   button {border:0; border-radius:.5rem; background:#241f35; color:white; cursor:pointer}
   button:disabled {opacity:.55; cursor:default} #send {background:#a11f30}
   #notice {font-weight:600} #who {overflow-wrap:anywhere}
@@ -18,11 +18,11 @@
 <h1>Delete your DOIN account</h1>
 <p>You can request deletion here in your browser. You do not need to install DOIN.</p>
 <h2>What deletion removes</h2>
-<p>DOIN removes your sign-in, profile, preferences, tasks, saved routines, focus history and synced records, including deletion markers. Your account’s local tasks, unsynced changes, reminders, calendar selections and Screen Time opt-in are removed when a signed-in device receives the request.</p>
+<p>DOIN removes your sign-in, profile, preferences, tasks, saved routines, focus history and synced records, including deletion markers. Signed-in devices lock the workspace when they receive the request. They erase local tasks, unsynced changes, reminders, calendar selections and Screen Time preferences when they confirm removal.</p>
 <h2>What stays</h2>
 <p>Your separate Continue offline workspace, other DOIN accounts, Google account, original calendar events and phone usage records remain. Copies on disconnected or signed-out devices cannot be erased remotely. DOIN keeps a minimal private record of the deleted account ID and completion time indefinitely to prevent old devices from restoring deleted data.</p>
 <h2>How to request deletion</h2>
-<p>Sign in here with the method you already use for DOIN. Check the account shown, then confirm and submit. Once accepted, the request cannot be undone. Sync stops immediately. An operator processes the request and verifies cloud data and sign-in removal before deletion is final.</p>
+<p>Sign in with the method you already use for DOIN. Check the account shown, type DELETE and select Delete Account. Once accepted, the request cannot be undone. Sync stops immediately. DOIN processes the request automatically. Deletion is final when DOIN verifies removal of the cloud data and sign-in identity.</p>
 <p id="notice" role="status">Online requests are unavailable until this page is configured.</p>
 <section id="login" hidden>
   <form id="passwordForm">
@@ -35,8 +35,10 @@
 </section>
 <section id="confirm" hidden>
   <h2 id="who"></h2>
-  <label><input type="checkbox" id="ack"> I understand that submitting this request permanently deletes this DOIN account and its data.</label>
-  <button id="send" disabled>Request permanent deletion</button>
+  <label>Type DELETE to permanently delete this account and its data.
+    <input id="ack" autocomplete="off" autocapitalize="characters" spellcheck="false">
+  </label>
+  <button id="send" disabled>Delete Account</button>
   <button id="cancel">Cancel</button>
 </section>
 <p>Can’t sign in or need a status update? <a id="help">Contact DOIN support</a>. Never send your password or verification codes.</p>

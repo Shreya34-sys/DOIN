@@ -92,9 +92,13 @@ internal class TaskReminders(private val context: Context, private val uid: Stri
         edit.apply()
     }
 
-    fun forget() {
+    fun suspendSchedule() {
         if (active) deactivate(context)
-        prefs.edit().remove("seen/$owner").remove("enabled/$owner").apply()
+    }
+
+    fun forget(): Boolean {
+        suspendSchedule()
+        return prefs.edit().remove("seen/$owner").remove("enabled/$owner").commit()
     }
 
     fun activate(data: DoinPersistentState) {
@@ -209,7 +213,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
         }
         val reminders = TaskReminders(context, uid)
         if (uid != null && LocalDeletion(context).status(uid) != null) {
-            reminders.forget()
+            reminders.suspendSchedule()
             return
         }
         val data = if (uid == null) SharedPreferencesDoinStore(context).load() else AccountStore(context, uid).load()

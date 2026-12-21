@@ -1,13 +1,14 @@
 package com.doin.app.auth
 
 import com.doin.app.data.doinFirestore
-
 import com.google.android.gms.tasks.Task
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -18,6 +19,11 @@ private suspend fun <T> Task<T>.resultOnline(): T = suspendCancellableCoroutine 
         else continuation.resumeWithException(it.exception ?: IllegalStateException())
     }
 }
+
+// This only determines whether to prompt. Rules enforce the five-minute
+// auth_time window against server time, independently of the device clock.
+internal fun recentSignIn(authSeconds: Long?, nowMs: Long): Boolean =
+    authSeconds != null && authSeconds > 0 && nowMs - authSeconds * 1000 in 0L until 300_000L
 
 internal class FirebaseDeletion(private val auth: FirebaseAuth) : DeletionService {
     override val currentUid get() = auth.currentUser?.uid
@@ -36,6 +42,12 @@ internal class FirebaseDeletion(private val auth: FirebaseAuth) : DeletionServic
         }
     }.distinct()
 
+    override suspend fun recentlyAuthenticated(uid: String): Boolean {
+        val token = user(uid).getIdToken(false).resultOnline()
+        check(currentUid == uid)
+        return recentSignIn((token.claims["auth_time"] as? Number)?.toLong(), System.currentTimeMillis())
+    }
+
     override suspend fun reauthenticate(uid: String, provider: Provider, proof: String) {
         val account = user(uid)
         require(provider in providers())
@@ -48,23 +60,61 @@ internal class FirebaseDeletion(private val auth: FirebaseAuth) : DeletionServic
         check(currentUid == uid)
     }
 
+    override fun submissionFailure(error: Exception): String =
+        when ((error as? FirebaseFirestoreException)?.code) {
+            FirebaseFirestoreException.Code.PERMISSION_DENIED,
+            FirebaseFirestoreException.Code.UNAUTHENTICATED ->
+                "We couldn’t confirm deletion. Sign in again or contact support."
+            else -> super.submissionFailure(error)
+        }
+
+    // Only the trusted processor can write the final server timestamp.
+    private fun DocumentSnapshot.requestStatus(uid: String): String? {
+        if (id != uid || metadata.hasPendingWrites() || metadata.isFromCache) return null
+        val status = get("status") as? String
+        return when (status) {
+            "pending", "processing" -> status.takeIf { get("uid") == uid && get("requestedAt") is Timestamp }
+            "completed" -> status.takeIf { get("completedAt") is Timestamp }
+            else -> null
+        }
+    }
+
     override suspend fun submit(uid: String): String {
         val ref = request(uid)
-        // Transactions need a server round trip. Never use an offline-queued set().
-        return db.runTransaction(TransactionOptions.Builder().setMaxAttempts(1).build()) { tx ->
-            user(uid)
-            val existing = tx.get(ref)
-            user(uid)
-            if (existing.exists()) {
-                requireNotNull(existing.getString("status")).also {
-                    require(it in listOf("pending", "processing", "completed"))
+        try {
+            // Transactions need a server round trip. Never use an offline-queued set().
+            // Keep the SDK retry policy so concurrent devices converge on the first request.
+            return db.runTransaction { tx ->
+                user(uid)
+                val existing = tx.get(ref)
+                user(uid)
+                if (existing.exists()) {
+                    requireNotNull(existing.requestStatus(uid))
+                } else {
+                    tx.set(ref, mapOf("uid" to uid, "status" to "pending",
+                        "requestedAt" to FieldValue.serverTimestamp()))
+                    "pending"
                 }
-            } else {
-                tx.set(ref, mapOf("uid" to uid, "status" to "pending",
-                    "requestedAt" to FieldValue.serverTimestamp()))
-                "pending"
+            }.resultOnline()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            if (currentUid != uid) throw failure
+            try {
+                // A commit can reach Firestore even when its response is lost. Resolve
+                // that outcome from the server before asking the user to retry.
+                val existing = ref.get(Source.SERVER).resultOnline()
+                check(currentUid == uid)
+                if (existing.exists()) {
+                    return requireNotNull(existing.requestStatus(uid))
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (reconcileFailure: Exception) {
+                failure.addSuppressed(reconcileFailure)
             }
-        }.resultOnline()
+            throw failure
+        }
     }
 
     fun watch(uid: String, onStatus: (String) -> Unit, failed: () -> Unit, missing: () -> Unit): ListenerRegistration {
@@ -82,8 +132,8 @@ internal class FirebaseDeletion(private val auth: FirebaseAuth) : DeletionServic
                 if (error.code == FirebaseFirestoreException.Code.UNAUTHENTICATED) {
                     checkIdentity()
                 }
-            } else if (snapshot != null && !snapshot.metadata.hasPendingWrites() && !snapshot.metadata.isFromCache) {
-                snapshot.getString("status")?.let(onStatus)
+            } else {
+                snapshot?.requestStatus(uid)?.let(onStatus)
             }
         }
     }

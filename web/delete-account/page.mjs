@@ -1,6 +1,6 @@
-import { requestDeletion } from './request.mjs'
+import { requestDeletion, readStatus } from './request.mjs'
 
-// Public browser configuration only. Keep disabled until the operator is staffed.
+// Public browser configuration only. Keep disabled until the worker and support are ready.
 const config = { project: '', apiKey: '', googleClientId: '', supportEmail: '' }
 const element = id => document.getElementById(id)
 const say = message => { element('notice').textContent = message }
@@ -13,7 +13,7 @@ function forget(message) {
   element('who').textContent = ''
   element('passwordForm').reset()
   element('confirm').hidden = true
-  element('ack').checked = false
+  element('ack').value = ''
   element('send').disabled = true
   say(message)
 }
@@ -38,7 +38,8 @@ async function verify(method, body) {
     if (status.ok) {
       const record = await status.json()
       element('login').hidden = true
-      forget(record.fields.status.stringValue === 'completed' ? 'Account deleted.' : 'Deletion is already pending.')
+      forget(record.fields.status.stringValue === 'completed' && record.fields.completedAt?.timestampValue
+        ? 'Account deleted.' : 'Your request is already being processed.')
       return
     }
     if (status.status !== 404) throw new Error()
@@ -60,21 +61,29 @@ element('passwordForm').onsubmit = event => {
   event.preventDefault()
   verify('signInWithPassword', {email:element('email').value.trim(), password:element('password').value})
 }
-element('ack').onchange = () => { element('send').disabled = !element('ack').checked || busy }
+element('ack').oninput = () => { element('send').disabled = element('ack').value !== 'DELETE' || busy }
 element('cancel').onclick = () => {
   if (busy) return
   forget('Cancelled. No request was sent.')
   element('login').hidden = false
 }
 element('send').onclick = async () => {
-  if (!identity || busy || !element('ack').checked) return
+  if (!identity || busy || element('ack').value !== 'DELETE') return
   busy = true
   clearTimeout(expiry)
   element('confirm').hidden = true
   say('Waiting for confirmation…')
   try {
-    await requestDeletion(base, config.project, identity.uid, identity.token)
-    forget('Request accepted. Deletion is pending. Contact support for updates.')
+    let status = await requestDeletion(base, config.project, identity.uid, identity.token)
+    for (const delay of [500, 1000, 2000, 4000]) {
+      if (status === 'completed') break
+      await new Promise(resolve => setTimeout(resolve, delay))
+      try { status = await readStatus(base, identity.uid, identity.token) }
+      catch { break } // A lost session cannot prove deletion.
+    }
+    forget(status === 'completed'
+      ? 'Account deletion is complete.'
+      : 'Request accepted. We haven’t confirmed completion yet. Contact support if you need an update.')
   } catch {
     forget('No confirmation received. Check your status by signing in again before retrying.')
     element('login').hidden = false

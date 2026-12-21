@@ -11,15 +11,26 @@ internal class LocalDeletion(private val context: Context) {
     private val locks = context.getSharedPreferences("deletion_state", 0)
     fun status(uid: String): String? = locks.getString(accountFile(uid), null)
 
-    fun erase(uid: String, status: String) {
+    fun erase(uid: String, status: String): Boolean {
         require(uid.isNotBlank() && '/' !in uid && status in setOf("pending", "completed", "unavailable"))
         val file = accountFile(uid)
-        locks.edit().putString(file, status).apply()
-        TaskReminders(context, uid).forget()
+        // Still disarm this account if storage is full. A failed durable write
+        // needs a local retry, never another server request.
+        val persisted = locks.edit().putString(file, status).commit()
+        val reminders = TaskReminders(context, uid)
         FocusAlarm(context, uid).schedule(ActiveTimerState())
-        context.getSharedPreferences(file, 0).edit().clear().apply()
-        context.getSharedPreferences("device_planner", 0).edit().remove("user:$uid").apply()
-        context.getSharedPreferences("calendar_selection", 0).edit().remove("uid:$uid").apply()
-        context.getSharedPreferences("screen_time", 0).edit().remove("enabled/uid:$uid").apply()
+        if (status == "pending") {
+            reminders.suspendSchedule()
+            return persisted
+        }
+        // Check every write before returning to login. A partial cleanup is safe to repeat.
+        return listOf(
+            persisted,
+            reminders.forget(),
+            context.getSharedPreferences(file, 0).edit().clear().commit(),
+            context.getSharedPreferences("device_planner", 0).edit().remove("user:$uid").commit(),
+            context.getSharedPreferences("calendar_selection", 0).edit().remove("uid:$uid").commit(),
+            context.getSharedPreferences("screen_time", 0).edit().remove("enabled/uid:$uid").commit()
+        ).all { it }
     }
 }

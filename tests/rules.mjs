@@ -5,8 +5,10 @@ const project = 'demo-doin'
 assert.equal(process.env.GCLOUD_PROJECT, project)
 assert.equal(process.env.FIRESTORE_EMULATOR_HOST, '127.0.0.1:8080')
 assert.equal(process.env.FIREBASE_AUTH_EMULATOR_HOST, '127.0.0.1:9099')
+assert.ok(!process.env.GOOGLE_APPLICATION_CREDENTIALS)
 assert.ok((await fetch('http://127.0.0.1:9099/', {redirect:'error'})).ok)
 const base = 'http://127.0.0.1:8080/v1/projects/demo-doin/databases/(default)/documents/'
+assert.equal((await fetch(base + 'deletionRequests/probe', {redirect:'error'})).status,403)
 const owner = randomUUID()
 const root = 'users/' + owner
 const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url')
@@ -24,7 +26,7 @@ async function check(uid, path, method, expected = 200) {
     owner:{stringValue:uid || owner}, value:{integerValue:String(checks)}
   }}) : undefined
   const res = await fetch(base + path, {method, headers, body, redirect:'error'})
-  assert.equal(res.status, expected, method+' '+path+' '+await res.text())
+  assert.equal(res.status, expected, method+' status mismatch')
   checks++
 }
 

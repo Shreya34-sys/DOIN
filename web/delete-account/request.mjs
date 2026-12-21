@@ -10,6 +10,28 @@ export async function requestDeletion(base, project, uid, token) {
       updateTransforms: [{ fieldPath: 'requestedAt', setToServerValue: 'REQUEST_TIME' }],
       currentDocument: { exists: false }
     }] })
+  }).catch(() => null)
+  if (response?.ok) return 'pending'
+
+  // A concurrent request or a lost commit response may leave the immutable
+  // request on the server even though this commit did not receive confirmation.
+  return readStatus(base, uid, token)
+}
+
+export async function readStatus(base, uid, token) {
+  if (!uid || uid.includes('/') || !token) throw new Error('Invalid identity')
+  const status = await fetch(base + '/deletionRequests/' + encodeURIComponent(uid), {
+    headers: { Authorization: 'Bearer ' + token },
+    signal: AbortSignal.timeout(5000),
+    redirect: 'error',
+    cache: 'no-store'
   })
-  if (!response.ok) throw new Error('Request not confirmed')
+  if (!status.ok) throw new Error('Request not confirmed')
+  const record = await status.json()
+  const value = record.fields?.status?.stringValue
+  if (!['pending', 'processing', 'completed'].includes(value) ||
+      (value === 'completed' && !record.fields.completedAt?.timestampValue)) {
+    throw new Error('Request status not confirmed')
+  }
+  return value
 }
