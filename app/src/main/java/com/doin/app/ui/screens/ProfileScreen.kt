@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import com.doin.app.focus.AlertAccess
 import com.doin.app.reminders.TaskReminders
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -62,6 +64,8 @@ import com.doin.app.ui.components.DoinFormatters
 import com.doin.app.ui.icons.DoinIcons
 import com.doin.app.ui.theme.DoinTheme
 import com.doin.app.viewmodel.DoinUiState
+
+private const val PRIVACY_POLICY_URL = "https://shreya34-sys.github.io/DOIN/privacy-policy.html"
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -349,6 +353,8 @@ fun ProfileScreen(
                             enabled = true,
                             onCheckedChange = onToggleDarkMode
                         )
+                        HorizontalDivider(thickness = 1.dp, color = colors.dividerSubtle)
+                        PrivacyPolicyRow()
                     }
                 }
             }
@@ -423,6 +429,37 @@ fun ProfileScreen(
                 Text("Delete Account", modifier = Modifier.padding(18.dp),
                     style = MaterialTheme.typography.titleMedium, color = colors.coral)
             }
+        }
+    }
+}
+
+@Composable
+private fun PrivacyPolicyRow() {
+    val uriHandler = LocalUriHandler.current
+    var showLink by remember { mutableStateOf(false) }
+
+    PreferenceNavRow(
+        title = "Privacy Policy",
+        subtitle = if (showLink) "Couldn’t open browser. Tap to retry or copy the link below."
+            else "Opens in your browser",
+        onClick = {
+            showLink = try {
+                uriHandler.openUri(PRIVACY_POLICY_URL)
+                false
+            } catch (_: IllegalArgumentException) {
+                true
+            } catch (_: SecurityException) {
+                true
+            }
+        }
+    )
+    if (showLink) {
+        SelectionContainer(Modifier.padding(start = 18.dp, end = 18.dp, bottom = 14.dp)) {
+            Text(
+                text = PRIVACY_POLICY_URL,
+                style = MaterialTheme.typography.bodyMedium,
+                color = DoinTheme.colors.limeTextOnSurface
+            )
         }
     }
 }
