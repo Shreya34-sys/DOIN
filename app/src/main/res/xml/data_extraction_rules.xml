@@ -9,7 +9,6 @@
         <exclude domain="sharedpref" path="screen_time.xml"/>
         <exclude domain="sharedpref" path="calendar_selection.xml"/>
         <exclude domain="sharedpref" path="device_planner.xml"/>
-        <exclude domain="sharedpref" path="deletion_state.xml"/>
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -26,6 +25,5 @@
         <exclude domain="sharedpref" path="screen_time.xml"/>
         <exclude domain="sharedpref" path="calendar_selection.xml"/>
         <exclude domain="sharedpref" path="device_planner.xml"/>
-        <exclude domain="sharedpref" path="deletion_state.xml"/>
     </device-transfer>
 </data-extraction-rules>

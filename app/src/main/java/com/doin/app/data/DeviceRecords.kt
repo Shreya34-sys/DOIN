@@ -5,7 +5,7 @@ import com.doin.app.model.ActiveTimerState
 import com.doin.app.model.DoinPersistentState
 import com.doin.app.model.FocusSessionRecord
 
-// Reserve a namespace so edits and links retain their storage policy even after deletion.
+// Reserve a namespace so edits and links retain their storage policy after record removal.
 internal const val DEVICE_PREFIX = "device_"
 internal fun String?.deviceOnly() = this?.startsWith(DEVICE_PREFIX) == true
 private fun FocusSessionRecord.local() = id.deviceOnly() || taskId.deviceOnly()

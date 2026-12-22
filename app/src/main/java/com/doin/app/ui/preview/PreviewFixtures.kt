@@ -172,7 +172,7 @@ private fun PreviewHost(state: DoinUiState) {
             onStartTaskFocus = { _, _ -> },
             onSelectFocusTask = {},
             onSelectFocusMode = {},
-            onAdjustCustomMinutes = {},
+            onSetCustomDuration = { _, _, _ -> },
             onTogglePlayPause = {},
             onResetTimer = {},
             onFinishFocusSession = {},
@@ -220,6 +220,45 @@ private fun FocusPreview390() {
 @Composable
 private fun FocusCompactPreview360() {
     PreviewHost(PreviewFixtures.stateFor(DoinTab.FOCUS))
+}
+
+@Preview(name = "03 Focus Custom Wheel Dark 390dp", widthDp = 390, heightDp = 844, showBackground = true)
+@Composable
+private fun FocusCustomWheelPreview390() {
+    val base = PreviewFixtures.stateFor(DoinTab.FOCUS)
+    PreviewHost(
+        base.copy(
+            data = base.data.copy(
+                activeTimer = ActiveTimerState(
+                    status = FocusTimerStatus.IDLE,
+                    mode = FocusMode.CUSTOM,
+                    taskId = "p_3",
+                    customMinutes = 90,
+                    customSeconds = 30
+                )
+            )
+        )
+    )
+}
+
+@Preview(name = "03 Focus Custom Wheel Light 360dp", widthDp = 360, heightDp = 740, showBackground = true)
+@Composable
+private fun FocusCustomWheelLightPreview360() {
+    val base = PreviewFixtures.stateFor(DoinTab.FOCUS)
+    PreviewHost(
+        base.copy(
+            data = base.data.copy(
+                preferences = UserPreferences(darkMode = false, notificationsEnabled = true),
+                activeTimer = ActiveTimerState(
+                    status = FocusTimerStatus.IDLE,
+                    mode = FocusMode.CUSTOM,
+                    taskId = "p_3",
+                    customMinutes = 45,
+                    customSeconds = 0
+                )
+            )
+        )
+    )
 }
 
 @Preview(name = "04 Insights 390dp", widthDp = 390, heightDp = 844, showBackground = true)

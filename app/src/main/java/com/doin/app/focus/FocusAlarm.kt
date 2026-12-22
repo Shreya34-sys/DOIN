@@ -7,11 +7,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.doin.app.data.AccountStore
-import com.doin.app.data.LocalDeletion
 import com.doin.app.data.SharedPreferencesDoinStore
 import com.doin.app.model.ActiveTimerState
 import com.doin.app.model.FocusTimerStatus
 import com.doin.app.viewmodel.DoinViewModel
+import com.doin.app.widgets.DoinWidgets
 import com.google.firebase.auth.FirebaseAuth
 import java.lang.ref.WeakReference
 import java.util.UUID
@@ -87,7 +87,6 @@ class FocusReceiver : BroadcastReceiver() {
     }
 
     internal fun deliver(context: Context, intent: Intent, uid: String?) {
-        if (uid != null && LocalDeletion(context).status(uid) != null) return
         val token = intent.getStringExtra("token") ?: return
         if (uid == null && !context.getSharedPreferences("doin_auth_route", 0).getBoolean("offline", false)) return
         val alarm = FocusAlarm(context.applicationContext, uid)
@@ -103,5 +102,6 @@ class FocusReceiver : BroadcastReceiver() {
         if (!alarm.valid(token, store.load().activeTimer, now)) return
         DoinViewModel(store, autoTickEnabled = false, alarm = alarm)
         (store as? AccountStore)?.close()
+        DoinWidgets.requestUpdateAll(context)
     }
 }

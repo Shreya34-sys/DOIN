@@ -231,10 +231,15 @@ object DoinCalculators {
         }
         val prevIsoSet = prevDates.map { it.toIsoString() }.toSet()
 
-        val periodTasks = tasks.filter { it.dateIso in rangeIsoSet }
+        val allNeededDates = rangeDates + prevDates + listOf(today.minusDays(29), today)
+        val minNeeded = allNeededDates.min()
+        val maxNeeded = allNeededDates.max()
+        val expandedTasks = RecurrenceEngine.expandForRange(tasks, minNeeded, maxNeeded)
+
+        val periodTasks = expandedTasks.filter { it.dateIso in rangeIsoSet }
         val periodWorkSessions = sessions.filter { it.dateIso in rangeIsoSet && it.isCountedWork }
 
-        val prevTasks = tasks.filter { it.dateIso in prevIsoSet }
+        val prevTasks = expandedTasks.filter { it.dateIso in prevIsoSet }
         val prevWorkSessions = sessions.filter { it.dateIso in prevIsoSet && it.isCountedWork }
 
         val totalTasks = periodTasks.size
@@ -330,7 +335,7 @@ object DoinCalculators {
 
         // Compute streaks across all dates up to today
         val activeDateSet = mutableSetOf<String>()
-        tasks.filter { it.isCompleted }.forEach { activeDateSet.add(it.dateIso) }
+        expandedTasks.filter { it.isCompleted }.forEach { activeDateSet.add(it.dateIso) }
         sessions.filter { it.isCountedWork && it.durationMs >= 60_000L }.forEach { activeDateSet.add(it.dateIso) }
 
         var currentStreak = 0
@@ -411,7 +416,7 @@ object DoinCalculators {
 
         val consistencyCells = buildConsistencyCells(
             today = today,
-            tasks = tasks,
+            tasks = expandedTasks,
             sessions = sessions,
             dailyGoalMinutes = dailyGoalMinutes
         )

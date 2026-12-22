@@ -1,5 +1,7 @@
 package com.doin.app.model
 
+import com.doin.app.model.DoinDate
+import kotlin.math.roundToInt
 import java.util.Calendar
 
 data class DoinDate(
@@ -212,6 +214,95 @@ enum class InsightsPeriod(val label: String) {
     MONTHLY("Monthly")
 }
 
+enum class TaskPriority(val label: String, val shortLabel: String, val sortRank: Int) {
+    HIGH("High Priority", "High", 0),
+    MEDIUM("Medium Priority", "Med", 1),
+    LOW("Low Priority", "Low", 2),
+    NONE("No Priority", "None", 3)
+}
+
+enum class TaskSortMode(val label: String) {
+    CHRONOLOGICAL("Time"),
+    PRIORITY("Priority")
+}
+
+enum class RecurrenceFrequency(val label: String) {
+    NONE("Does not repeat"),
+    DAILY("Every day"),
+    WEEKLY("Every week"),
+    MONTHLY("Every month"),
+    WEEKDAYS("Weekdays"),
+    WEEKENDS("Weekends"),
+    CUSTOM("Custom")
+}
+
+enum class RecurrenceEndType(val label: String) {
+    NEVER("Never"),
+    ON_DATE("On date"),
+    AFTER_COUNT("After count")
+}
+
+enum class RecurrenceEditScope {
+    THIS_OCCURRENCE,
+    THIS_AND_FUTURE,
+    ENTIRE_SERIES
+}
+
+data class RecurrenceRule(
+    val frequency: RecurrenceFrequency = RecurrenceFrequency.NONE,
+    val interval: Int = 1,
+    val daysOfWeek: Set<Int> = emptySet(),
+    val endType: RecurrenceEndType = RecurrenceEndType.NEVER,
+    val endDateIso: String? = null,
+    val endCount: Int? = null
+) {
+    val isRepeating: Boolean
+        get() = frequency != RecurrenceFrequency.NONE
+
+    fun summaryLabel(anchorDate: DoinDate? = null): String {
+        if (!isRepeating) return RecurrenceFrequency.NONE.label
+        val base = when (frequency) {
+            RecurrenceFrequency.NONE -> "Does not repeat"
+            RecurrenceFrequency.DAILY -> "Every day"
+            RecurrenceFrequency.WEEKLY -> if (anchorDate != null) {
+                "Every week on ${anchorDate.fullDayName().take(3)}"
+            } else {
+                "Every week"
+            }
+            RecurrenceFrequency.MONTHLY -> if (anchorDate != null) {
+                "Monthly on day ${anchorDate.dayOfMonth}"
+            } else {
+                "Every month"
+            }
+            RecurrenceFrequency.WEEKDAYS -> "Weekdays (Mon–Fri)"
+            RecurrenceFrequency.WEEKENDS -> "Weekends (Sat–Sun)"
+            RecurrenceFrequency.CUSTOM -> {
+                val safeInterval = interval.coerceAtLeast(1)
+                val dayNames = daysOfWeek.sorted().map { iso ->
+                    when (iso) {
+                        1 -> "Mon"
+                        2 -> "Tue"
+                        3 -> "Wed"
+                        4 -> "Thu"
+                        5 -> "Fri"
+                        6 -> "Sat"
+                        else -> "Sun"
+                    }
+                }
+                val prefix = if (safeInterval == 1) "Every week" else "Every $safeInterval weeks"
+                if (dayNames.isEmpty()) "Every $safeInterval day${if (safeInterval == 1) "" else "s"}"
+                else "$prefix · ${dayNames.joinToString(", ")}"
+            }
+        }
+        val endSuffix = when (endType) {
+            RecurrenceEndType.NEVER -> ""
+            RecurrenceEndType.ON_DATE -> endDateIso?.let { " · until $it" } ?: ""
+            RecurrenceEndType.AFTER_COUNT -> endCount?.let { " · $it times" } ?: ""
+        }
+        return base + endSuffix
+    }
+}
+
 data class TaskCategory(
     val id: String,
     val name: String,
@@ -228,6 +319,12 @@ data class TaskCategory(
     }
 }
 
+data class SubtaskItem(
+    val id: String,
+    val title: String,
+    val isCompleted: Boolean = false
+)
+
 data class TaskBlock(
     val id: String,
     val title: String,
@@ -238,10 +335,42 @@ data class TaskBlock(
     val isCompleted: Boolean = false,
     val isRecurring: Boolean = false,
     val isCalendarImported: Boolean = false,
-    val notes: String = ""
+    val notes: String = "",
+    val priority: TaskPriority = TaskPriority.NONE,
+    val seriesId: String? = null,
+    val occurrenceDateIso: String? = null,
+    val recurrence: RecurrenceRule = RecurrenceRule(),
+    val skippedDates: Set<String> = emptySet(),
+    val completedDates: Set<String> = emptySet(),
+    val subtasks: List<SubtaskItem> = emptyList(),
+    val subtaskCompletedByDate: Map<String, Set<String>> = emptyMap()
 ) {
     val durationMinutes: Int
         get() = (endMinute - startMinute).coerceAtLeast(0)
+
+    val isRecurringInstance: Boolean
+        get() = recurrence.isRepeating || seriesId != null
+
+    val effectiveOccurrenceDateIso: String
+        get() = occurrenceDateIso ?: dateIso
+
+    val hasSubtasks: Boolean
+        get() = subtasks.isNotEmpty()
+
+    val completedSubtasksCount: Int
+        get() = subtasks.count { it.isCompleted }
+
+    val subtaskProgressPercent: Int
+        get() = if (subtasks.isEmpty()) {
+            0
+        } else {
+            ((completedSubtasksCount.toDouble() / subtasks.size.toDouble()) * 100.0)
+                .roundToInt()
+                .coerceIn(0, 100)
+        }
+
+    val hasIncompleteSubtasks: Boolean
+        get() = subtasks.any { !it.isCompleted }
 }
 
 data class FocusSessionRecord(
@@ -263,17 +392,33 @@ data class ActiveTimerState(
     val mode: FocusMode = FocusMode.POMODORO,
     val taskId: String? = null,
     val customMinutes: Int = 45,
+    val customSeconds: Int = 0,
     val accumulatedActiveMs: Long = 0L,
     val activeRunStartWallMs: Long? = null,
     val sessionStartedWallMs: Long? = null,
     val sessionNumber: Int = 1,
     val totalSessionsInCycle: Int = 4
 ) {
+    val customTotalSeconds: Long
+        get() = (customMinutes.coerceIn(0, 5999) * 60L) + customSeconds.coerceIn(0, 59)
+
+    val customHoursPart: Int
+        get() = (customTotalSeconds / 3600L).toInt().coerceIn(0, 99)
+
+    val customMinutesPart: Int
+        get() = ((customTotalSeconds % 3600L) / 60L).toInt().coerceIn(0, 59)
+
+    val customSecondsPart: Int
+        get() = (customTotalSeconds % 60L).toInt().coerceIn(0, 59)
+
+    val canStart: Boolean
+        get() = mode != FocusMode.CUSTOM || customTotalSeconds > 0L
+
     val targetDurationMs: Long
         get() = when (mode) {
             FocusMode.POMODORO -> FocusMode.POMODORO.defaultMinutes * 60_000L
             FocusMode.SHORT_BREAK -> FocusMode.SHORT_BREAK.defaultMinutes * 60_000L
-            FocusMode.CUSTOM -> customMinutes.coerceIn(1, 180) * 60_000L
+            FocusMode.CUSTOM -> customTotalSeconds * 1000L
             FocusMode.STOPWATCH -> 0L
         }
 
@@ -286,7 +431,9 @@ data class TemplateBlockSpec(
     val startMinute: Int,
     val endMinute: Int,
     val categoryId: String,
-    val isRecurring: Boolean = true
+    val isRecurring: Boolean = true,
+    val subtasks: List<SubtaskItem> = emptyList(),
+    val priority: TaskPriority = TaskPriority.NONE
 )
 
 data class RoutineTemplate(

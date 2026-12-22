@@ -45,13 +45,6 @@ class AuthController(private val service: AuthService) {
         }
     }
 
-    internal fun finishDeletion(state: DeletionState) {
-        if (state.step == DeletionStep.Completed && !state.cleanupFailed && state.uid != null &&
-            state.uid == ui.account?.uid && state.uid == service.current?.uid) {
-            profileAction()
-        }
-    }
-
     fun profileAction() {
         if (ui.busy) return
         if (ui.account == null) {

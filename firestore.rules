@@ -4,41 +4,21 @@ service cloud.firestore {
     function isOwner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
-    function active(uid) {
-      return isOwner(uid) &&
-        !exists(/databases/$(database)/documents/deletionRequests/$(uid));
-    }
-    function writable(uid) {
-      return active(uid) &&
-        !existsAfter(/databases/$(database)/documents/deletionRequests/$(uid));
-    }
-    match /deletionRequests/{uid} {
-      allow get: if isOwner(uid);
-      allow create: if isOwner(uid)
-        && request.auth.token.firebase.sign_in_provider in ['password', 'google.com']
-        && request.auth.token.auth_time is int
-        && request.auth.token.auth_time * 1000 <= request.time.toMillis()
-        && request.time.toMillis() - request.auth.token.auth_time * 1000 < 300000
-        && request.resource.data.keys().hasOnly(['uid', 'status', 'requestedAt'])
-        && request.resource.data.uid == uid
-        && request.resource.data.status == 'pending'
-        && request.resource.data.requestedAt == request.time;
-    }
     match /users/{uid}/settings/{key} {
-      allow get: if active(uid) && key in ['profile', 'preferences'];
-      allow write: if writable(uid) && key in ['profile', 'preferences'];
+      allow get: if isOwner(uid) && key in ['profile', 'preferences'];
+      allow write: if isOwner(uid) && key in ['profile', 'preferences'];
     }
     match /users/{uid}/tasks/{id} {
-      allow read: if active(uid);
-      allow write: if writable(uid);
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid);
     }
     match /users/{uid}/focusSessions/{id} {
-      allow read: if active(uid);
-      allow write: if writable(uid);
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid);
     }
     match /users/{uid}/templates/{id} {
-      allow read: if active(uid);
-      allow write: if writable(uid);
+      allow read: if isOwner(uid);
+      allow write: if isOwner(uid);
     }
   }
 }

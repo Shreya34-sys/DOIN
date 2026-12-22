@@ -67,12 +67,18 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.doin.app.domain.RecurrenceEngine
 import com.doin.app.model.DoinDate
 import com.doin.app.model.DoinTab
 import com.doin.app.model.FocusMode
+import com.doin.app.model.RecurrenceEditScope
+import com.doin.app.model.RecurrenceRule
 import com.doin.app.model.RoutineTemplate
+import com.doin.app.model.SubtaskItem
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
+import com.doin.app.model.TaskPriority
+import com.doin.app.model.TaskSortMode
 import com.doin.app.screentime.ScreenTimeControl
 import com.doin.app.calendar.CalendarControl
 import com.doin.app.ui.components.DoinBottomNavPill
@@ -118,8 +124,15 @@ fun DoinApp(
     onSelectPlannerMode: (com.doin.app.model.PlannerViewMode) -> Unit,
     onSelectInsightsPeriod: (com.doin.app.model.InsightsPeriod) -> Unit,
     onAddTask: (String, DoinDate, Int, Int, String, Boolean) -> Unit,
+    onAddRecurringTask: ((String, DoinDate, Int, Int, String, Boolean, RecurrenceRule, List<SubtaskItem>, TaskPriority) -> Unit)? = null,
+    onSetTaskSortMode: (TaskSortMode) -> Unit = {},
+    onSetPriorityFilter: (TaskPriority?) -> Unit = {},
     onUpdateTask: (TaskBlock) -> Unit,
+    onUpdateTaskWithScope: ((TaskBlock, RecurrenceEditScope) -> Unit)? = null,
     onDeleteTask: (String) -> Unit,
+    onDeleteTaskWithScope: ((String, RecurrenceEditScope) -> Unit)? = null,
+    onSkipTaskOccurrence: (String) -> Unit = {},
+    onToggleSubtaskCompleted: (String, String) -> Unit = { _, _ -> },
     onToggleTaskCompleted: (String) -> Unit,
     onRescheduleTaskByMinutes: (String, Int) -> Unit,
     onCopyDayTasks: (DoinDate, DoinDate, Boolean) -> Unit,
@@ -129,7 +142,7 @@ fun DoinApp(
     onStartTaskFocus: (String, Boolean) -> Unit,
     onSelectFocusTask: (String?) -> Unit,
     onSelectFocusMode: (FocusMode) -> Unit,
-    onAdjustCustomMinutes: (Int) -> Unit,
+    onSetCustomDuration: (hours: Int, minutes: Int, seconds: Int) -> Unit,
     onTogglePlayPause: () -> Unit,
     onResetTimer: () -> Unit,
     onFinishFocusSession: () -> Unit,
@@ -147,13 +160,14 @@ fun DoinApp(
     onClearBannerMessage: () -> Unit,
     plannerTarget: String? = null,
     onTargetShown: () -> Unit = {},
+    widgetAddTaskSignal: Int = 0,
+    onWidgetAddTaskHandled: () -> Unit = {},
     taskReminders: Boolean = false,
     onTaskReminders: (Boolean) -> Unit = {},
     sync: com.doin.app.data.SyncStatus = com.doin.app.data.SyncStatus(),
     deviceSummary: () -> String = { "" },
     configureSync: (Boolean, Boolean) -> Unit = { _, _ -> },
     onAccountAction: () -> Unit = {},
-    onDeleteAccount: () -> Unit = {},
     calendar: CalendarControl? = null,
     screenTime: ScreenTimeControl? = null
 ) {
@@ -165,6 +179,20 @@ fun DoinApp(
         if (plannerTarget != null) {
             activeSheet = null
             activeDialog = null
+        }
+    }
+    LaunchedEffect(widgetAddTaskSignal) {
+        if (widgetAddTaskSignal > 0) {
+            activeDialog = null
+            activeSheet = ActiveSheet.TaskEditor(
+                TaskEditorInitial(
+                    initialDate = state.selectedDate,
+                    initialStartMinute = 9 * 60,
+                    initialEndMinute = 10 * 60,
+                    initialCategoryId = state.data.categories.firstOrNull()?.id ?: "study"
+                )
+            )
+            onWidgetAddTaskHandled()
         }
     }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -267,6 +295,9 @@ fun DoinApp(
                             onCompleteActiveTask = onCompleteActiveTaskAndSession,
                             onStartTaskFocus = { taskId -> onStartTaskFocus(taskId, false) },
                             onToggleTaskCompleted = onToggleTaskCompleted,
+                            onToggleSubtaskCompleted = onToggleSubtaskCompleted,
+                            onSetTaskSortMode = onSetTaskSortMode,
+                            onSetPriorityFilter = onSetPriorityFilter,
                             onEditTask = { task ->
                                 activeSheet = ActiveSheet.TaskEditor(
                                     TaskEditorInitial(
@@ -316,6 +347,10 @@ fun DoinApp(
                                 )
                             },
                             onRescheduleTaskByMinutes = onRescheduleTaskByMinutes,
+                            onToggleSubtaskCompleted = onToggleSubtaskCompleted,
+                            onToggleTaskCompleted = onToggleTaskCompleted,
+                            onSetTaskSortMode = onSetTaskSortMode,
+                            onSetPriorityFilter = onSetPriorityFilter,
                             onOpenRescheduleSheet = { task ->
                                 activeSheet = ActiveSheet.RescheduleBlock(task.id)
                             }
@@ -327,7 +362,7 @@ fun DoinApp(
                             onOpenTaskPicker = { activeSheet = ActiveSheet.TaskPicker },
                             onOpenRainUnavailableInfo = { activeDialog = ActiveDialog.RainUnavailable },
                             onSelectMode = onSelectFocusMode,
-                            onAdjustCustomMinutes = onAdjustCustomMinutes,
+                            onSetCustomDuration = onSetCustomDuration,
                             onTogglePlayPause = onTogglePlayPause,
                             onResetTimer = onResetTimer,
                             onFinishFocusSession = onFinishFocusSession,
@@ -345,7 +380,6 @@ fun DoinApp(
                             calendar = calendar,
                             screenTime = screenTime,
                             onAccountAction = onAccountAction,
-                            onDeleteAccount = onDeleteAccount,
                             sync = sync,
                             deviceSummary = deviceSummary,
                             configureSync = configureSync,
@@ -376,12 +410,29 @@ fun DoinApp(
                 categories = state.data.categories,
                 use24Hour = use24Hour,
                 onDismiss = { activeSheet = null },
-                onSaveNew = { title, date, start, end, catId, recurring ->
-                    onAddTask(title, date, start, end, catId, recurring)
+                onSaveNew = { title, date, start, end, catId, recurring, recurrence, subtasks, priority ->
+                    if (onAddRecurringTask != null) {
+                        onAddRecurringTask(title, date, start, end, catId, recurring, recurrence, subtasks, priority)
+                    } else {
+                        onAddTask(title, date, start, end, catId, recurring)
+                    }
                 },
-                onSaveEdit = onUpdateTask,
+                onSaveEdit = { block, scope ->
+                    if (onUpdateTaskWithScope != null) {
+                        onUpdateTaskWithScope(block, scope)
+                    } else {
+                        onUpdateTask(block)
+                    }
+                },
                 onToggleComplete = onToggleTaskCompleted,
-                onDelete = onDeleteTask
+                onSkipOccurrence = onSkipTaskOccurrence,
+                onDelete = { taskId, scope ->
+                    if (onDeleteTaskWithScope != null) {
+                        onDeleteTaskWithScope(taskId, scope)
+                    } else {
+                        onDeleteTask(taskId)
+                    }
+                }
             )
         }
 
@@ -406,8 +457,12 @@ fun DoinApp(
         }
 
         ActiveSheet.CopyDay -> {
+            val expandedSelectedDay = remember(state.data.tasks, state.selectedDate) {
+                RecurrenceEngine.expandForDate(state.data.tasks, state.selectedDate)
+            }
             CopyDaySheet(
                 selectedDate = state.selectedDate,
+                sourceCount = expandedSelectedDay.size,
                 tasks = state.data.tasks,
                 onCopy = { targetDate, replaceExisting ->
                     onCopyDayTasks(state.selectedDate, targetDate, replaceExisting)
@@ -419,10 +474,13 @@ fun DoinApp(
         }
 
         ActiveSheet.Templates -> {
+            val dayHasBlocks = remember(state.data.tasks, state.selectedDate) {
+                RecurrenceEngine.expandForDate(state.data.tasks, state.selectedDate).isNotEmpty()
+            }
             TemplatesSheet(
                 selectedDate = state.selectedDate,
                 templates = state.data.templates,
-                dayHasBlocks = state.data.tasks.any { it.dateIso == state.selectedDate.toIsoString() },
+                dayHasBlocks = dayHasBlocks,
                 onApplyTemplate = { templateId, replaceExisting ->
                     onApplyTemplate(templateId, state.selectedDate, replaceExisting)
                     activeSheet = null
@@ -436,7 +494,9 @@ fun DoinApp(
         }
 
         is ActiveSheet.RescheduleBlock -> {
-            val block = state.data.tasks.firstOrNull { it.id == sheet.taskId }
+            val block = RecurrenceEngine.expandForDate(state.data.tasks, state.selectedDate)
+                .firstOrNull { it.id == sheet.taskId }
+                ?: state.data.tasks.firstOrNull { it.id == sheet.taskId }
             if (block != null) {
                 RescheduleBlockSheet(
                     block = block,
@@ -669,10 +729,15 @@ private fun FocusTaskPickerSheet(
     val colors = DoinTheme.colors
     val categoriesById = state.data.categories.associateBy { it.id }
     val selectedIso = state.selectedDate.toIsoString()
-    val dayTasks = state.data.tasks
+    val expandedTasks = remember(state.data.tasks, state.selectedDate, state.today) {
+        val windowStart = minOf(state.today, state.selectedDate)
+        val windowEnd = maxOf(state.today, state.selectedDate).plusDays(7)
+        RecurrenceEngine.expandForRange(state.data.tasks, windowStart, windowEnd)
+    }
+    val dayTasks = expandedTasks
         .filter { it.dateIso == selectedIso && !it.isCompleted }
         .sortedBy { it.startMinute }
-    val otherTasks = state.data.tasks
+    val otherTasks = expandedTasks
         .filter { it.dateIso != selectedIso && !it.isCompleted }
         .sortedWith(compareBy<TaskBlock> { it.dateIso }.thenBy { it.startMinute })
 
@@ -757,6 +822,7 @@ private fun FocusTaskPickerSheet(
 @Composable
 private fun CopyDaySheet(
     selectedDate: DoinDate,
+    sourceCount: Int,
     tasks: List<TaskBlock>,
     onCopy: (targetDate: DoinDate, replaceExisting: Boolean) -> Unit,
     onDismiss: () -> Unit
@@ -765,7 +831,6 @@ private fun CopyDaySheet(
     var targetDate by remember { mutableStateOf(selectedDate.plusDays(1)) }
     var replaceExisting by remember { mutableStateOf(false) }
 
-    val sourceCount = tasks.count { it.dateIso == selectedDate.toIsoString() }
     val targetExistingCount = tasks.count { it.dateIso == targetDate.toIsoString() }
 
     ModalBottomSheet(

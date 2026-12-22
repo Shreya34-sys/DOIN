@@ -1,7 +1,7 @@
 package com.doin.app.reminders
 
 import com.doin.app.data.deviceOnly
-import com.doin.app.data.LocalDeletion
+import com.doin.app.domain.RecurrenceEngine
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -118,7 +118,10 @@ internal class TaskReminders(private val context: Context, private val uid: Stri
     fun target(token: String, data: DoinPersistentState): TaskBlock? {
         if (!active || !enabled || !data.preferences.notificationsEnabled) return null
         val key = prefs.getString("tap/$token", null) ?: return null
-        return data.tasks.firstOrNull { it.occurrence()?.key == key }
+        val today = DoinDate.today()
+        val expanded = RecurrenceEngine.expandForRange(data.tasks, today.minusDays(1), today.plusDays(14))
+        return expanded.firstOrNull { it.occurrence()?.key == key }
+            ?: data.tasks.firstOrNull { it.occurrence()?.key == key }
     }
 
     fun reconcile(
@@ -132,7 +135,14 @@ internal class TaskReminders(private val context: Context, private val uid: Stri
             clearSchedule()
             return
         }
-        val rows = data.tasks.mapNotNull { it.occurrence() }.associateBy { it.key }
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val baseDate = DoinDate(
+            year = cal.get(Calendar.YEAR),
+            month = cal.get(Calendar.MONTH) + 1,
+            dayOfMonth = cal.get(Calendar.DAY_OF_MONTH)
+        )
+        val expandedTasks = RecurrenceEngine.expandForRange(data.tasks, baseDate.minusDays(1), baseDate.plusDays(14))
+        val rows = expandedTasks.mapNotNull { it.occurrence() }.associateBy { it.key }
         val edit = prefs.edit()
         prefs.all.filterKeys { it.startsWith("tap/") }.forEach { (key, value) ->
             if (value !in rows.keys) {
@@ -212,10 +222,6 @@ class TaskReminderReceiver : BroadcastReceiver() {
             return
         }
         val reminders = TaskReminders(context, uid)
-        if (uid != null && LocalDeletion(context).status(uid) != null) {
-            reminders.suspendSchedule()
-            return
-        }
         val data = if (uid == null) SharedPreferencesDoinStore(context).load() else AccountStore(context, uid).load()
         when (intent.action) {
             TaskReminders.FIRE -> reminders.reconcile(data, event = intent.getStringExtra("token") ?: return, now = now)

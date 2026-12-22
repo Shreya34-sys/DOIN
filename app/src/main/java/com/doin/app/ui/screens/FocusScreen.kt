@@ -1,5 +1,6 @@
 package com.doin.app.ui.screens
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -51,11 +52,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.sp
 import com.doin.app.domain.TimerEngine
+import com.doin.app.domain.RecurrenceEngine
 import com.doin.app.model.ActiveTimerState
 import com.doin.app.model.FocusMode
 import com.doin.app.model.FocusTimerStatus
 import com.doin.app.model.TaskCategory
 import com.doin.app.ui.components.DoinFormatters
+import com.doin.app.ui.components.DurationWheelPicker
 import com.doin.app.ui.icons.DoinIcons
 import com.doin.app.ui.theme.DoinTheme
 import com.doin.app.viewmodel.DoinUiState
@@ -68,7 +71,7 @@ fun FocusScreen(
     onOpenTaskPicker: () -> Unit,
     onOpenRainUnavailableInfo: () -> Unit,
     onSelectMode: (FocusMode) -> Unit,
-    onAdjustCustomMinutes: (Int) -> Unit,
+    onSetCustomDuration: (hours: Int, minutes: Int, seconds: Int) -> Unit,
     onTogglePlayPause: () -> Unit,
     onResetTimer: () -> Unit,
     onFinishFocusSession: () -> Unit,
@@ -78,7 +81,8 @@ fun FocusScreen(
     val colors = DoinTheme.colors
     val activeTimer = state.data.activeTimer
     val linkedTask = activeTimer.taskId?.let { id ->
-        state.data.tasks.firstOrNull { it.id == id }
+        RecurrenceEngine.expandForDate(state.data.tasks, state.selectedDate).firstOrNull { it.id == id }
+            ?: state.data.tasks.firstOrNull { it.id == id }
     }
     val linkedCategory = linkedTask?.let { t ->
         state.data.categories.firstOrNull { it.id == t.categoryId }
@@ -196,84 +200,36 @@ fun FocusScreen(
 
         // Focus mode chips
         item(key = "focus_mode_chips") {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    FocusMode.entries.forEach { mode ->
-                        val isSelected = activeTimer.mode == mode
-                        val bg by animateColorAsState(
-                            targetValue = if (isSelected) colors.lime else colors.surfaceStandard,
-                            animationSpec = tween(durationMillis = 180),
-                            label = "focusModeBg"
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = bg,
-                            border = BorderStroke(1.dp, if (isSelected) colors.lime else colors.dividerSubtle),
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 40.dp)
-                                .clip(RoundedCornerShape(50))
-                                .clickable(role = Role.Tab, onClick = { onSelectMode(mode) })
-                        ) {
-                            Box(
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = mode.label,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (isSelected) colors.onLime else colors.textSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (activeTimer.mode == FocusMode.CUSTOM && activeTimer.status == FocusTimerStatus.IDLE) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                FocusMode.entries.forEach { mode ->
+                    val isSelected = activeTimer.mode == mode
+                    val bg by animateColorAsState(
+                        targetValue = if (isSelected) colors.lime else colors.surfaceStandard,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "focusModeBg"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = bg,
+                        border = BorderStroke(1.dp, if (isSelected) colors.lime else colors.dividerSubtle),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 40.dp)
+                            .clip(RoundedCornerShape(50))
+                            .clickable(role = Role.Tab, onClick = { onSelectMode(mode) })
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = colors.surfaceStandard,
-                            border = BorderStroke(1.dp, colors.dividerSubtle),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { onAdjustCustomMinutes((activeTimer.customMinutes - 5).coerceAtLeast(1)) }
+                        Box(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = if (activeTimer.customMinutes <= 5) "1m" else "-5m",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textPrimary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                            )
-                        }
-                        Text(
-                            text = "${activeTimer.customMinutes} min",
-                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                            color = colors.limeTextOnSurface
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = colors.surfaceStandard,
-                            border = BorderStroke(1.dp, colors.dividerSubtle),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .clickable { onAdjustCustomMinutes(if (activeTimer.customMinutes == 1) 5 else (activeTimer.customMinutes + 5).coerceAtMost(180)) }
-                        ) {
-                            Text(
-                                text = if (activeTimer.customMinutes == 1) "+4m" else "+5m",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.textPrimary,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                                text = mode.label,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) colors.onLime else colors.textSecondary
                             )
                         }
                     }
@@ -281,20 +237,41 @@ fun FocusScreen(
             }
         }
 
-        // Centered 246 dp circular dial + breathing room
+        // Centered wheel duration picker (Custom IDLE) or 246 dp circular dial
         item(key = "focus_dial") {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                val dialSize = min(246.dp, maxWidth * 0.68f)
-                FocusTimerDial(
-                    activeTimer = activeTimer,
-                    nowWallMsFlow = nowWallMsFlow,
-                    dialSize = dialSize
-                )
+            val showDurationWheel = activeTimer.mode == FocusMode.CUSTOM &&
+                activeTimer.status == FocusTimerStatus.IDLE &&
+                !activeTimer.hasUnfinishedProgress
+
+            Crossfade(
+                targetState = showDurationWheel,
+                animationSpec = tween(durationMillis = 180),
+                label = "focusPickerOrDial"
+            ) { showWheel ->
+                if (showWheel) {
+                    DurationWheelPicker(
+                        hours = activeTimer.customHoursPart,
+                        minutes = activeTimer.customMinutesPart,
+                        seconds = activeTimer.customSecondsPart,
+                        enabled = !activeTimer.hasUnfinishedProgress,
+                        onDurationChange = onSetCustomDuration,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
+                } else {
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val dialSize = min(246.dp, maxWidth * 0.68f)
+                        FocusTimerDial(
+                            activeTimer = activeTimer,
+                            nowWallMsFlow = nowWallMsFlow,
+                            dialSize = dialSize
+                        )
+                    }
+                }
             }
         }
 
@@ -330,24 +307,36 @@ fun FocusScreen(
                         }
                     }
 
-                    // Play / Pause 72 dp
+                    // Play / Pause 72 dp (disabled when Custom duration is 00:00:00)
                     val isRunning = activeTimer.status == FocusTimerStatus.RUNNING
+                    val canPlayOrPause = isRunning ||
+                        activeTimer.status == FocusTimerStatus.PAUSED ||
+                        activeTimer.canStart
                     Surface(
                         modifier = Modifier
                             .size(72.dp)
                             .clip(CircleShape)
-                            .clickable(role = Role.Button, onClick = onTogglePlayPause)
+                            .clickable(
+                                enabled = canPlayOrPause,
+                                role = Role.Button,
+                                onClick = onTogglePlayPause
+                            )
                             .semantics {
-                                contentDescription = if (isRunning) "Pause focus timer" else "Start focus timer"
+                                contentDescription = when {
+                                    isRunning -> "Pause focus timer"
+                                    !canPlayOrPause -> "Start focus timer disabled"
+                                    else -> "Start focus timer"
+                                }
                             },
                         shape = CircleShape,
-                        color = colors.lime
+                        color = if (canPlayOrPause) colors.lime else colors.surfaceStandard,
+                        border = if (canPlayOrPause) null else BorderStroke(1.dp, colors.dividerSubtle)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = if (isRunning) DoinIcons.PauseIcon else DoinIcons.PlayOutline,
                                 contentDescription = null,
-                                tint = colors.onLime,
+                                tint = if (canPlayOrPause) colors.onLime else colors.textMuted,
                                 modifier = Modifier.size(28.dp)
                             )
                         }
@@ -474,10 +463,11 @@ private fun FocusTimerDial(
         label = "focusDialArc"
     )
 
+    val displayText = DoinFormatters.formatTimerClock(displaySecs)
     val subtitle = when (activeTimer.mode) {
         FocusMode.POMODORO -> "Session ${activeTimer.sessionNumber} of ${activeTimer.totalSessionsInCycle}"
         FocusMode.STOPWATCH -> if (activeTimer.status == FocusTimerStatus.PAUSED) "Paused" else "Stopwatch"
-        FocusMode.CUSTOM -> "Custom · ${activeTimer.customMinutes}m"
+        FocusMode.CUSTOM -> "Custom · ${DoinFormatters.formatHmsCompact(activeTimer.customTotalSeconds)}"
         FocusMode.SHORT_BREAK -> "Break · Not counted in focus"
     }
 
@@ -506,22 +496,32 @@ private fun FocusTimerDial(
         }
 
         Column(
+            modifier = Modifier.padding(horizontal = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            val digitSize = when {
+                displayText.length > 5 && dialSize < 235.dp -> 32.sp
+                displayText.length > 5 -> 38.sp
+                dialSize < 235.dp -> 44.sp
+                else -> 50.sp
+            }
             Text(
-                text = DoinFormatters.formatMmSs(displaySecs),
+                text = displayText,
                 style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 50.sp,
+                    fontSize = digitSize,
                     fontWeight = FontWeight.Bold,
                     fontFeatureSettings = "tnum"
                 ),
-                color = colors.textPrimary
+                color = colors.textPrimary,
+                maxLines = 1
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = colors.textSecondary
+                color = colors.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

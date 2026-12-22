@@ -55,6 +55,30 @@ object DoinFormatters {
         return String.format(Locale.US, "%02d:%02d", mins, secs)
     }
 
+    fun formatTimerClock(totalSeconds: Long): String {
+        val safe = totalSeconds.coerceAtLeast(0L)
+        return if (safe >= 3600L) {
+            val hours = safe / 3600L
+            val mins = (safe % 3600L) / 60L
+            val secs = safe % 60L
+            String.format(Locale.US, "%02d:%02d:%02d", hours, mins, secs)
+        } else {
+            formatMmSs(safe)
+        }
+    }
+
+    fun formatHmsCompact(totalSeconds: Long): String {
+        val safe = totalSeconds.coerceAtLeast(0L)
+        val h = safe / 3600L
+        val m = (safe % 3600L) / 60L
+        val s = safe % 60L
+        val parts = mutableListOf<String>()
+        if (h > 0L) parts.add("${h}h")
+        if (m > 0L) parts.add("${m}m")
+        if (s > 0L || parts.isEmpty()) parts.add("${s}s")
+        return parts.joinToString(" ")
+    }
+
     fun formatDayHeaderDate(date: DoinDate): String {
         return "${date.fullDayName()}, ${date.shortMonthName()} ${date.dayOfMonth}"
     }

@@ -40,7 +40,6 @@ class ProfilePrivacyPolicyTests {
                     ProfileScreen(
                         state = state, use24Hour = true, notificationRefresh = 0,
                         onAccountAction = { error("Unexpected account action") },
-                        onDeleteAccount = { error("Unexpected deletion") },
                         onEditIdentity = {}, onEditGoalsSchedule = {}, onTogglePersonalGoal = {},
                         onOpenManageCategories = {}, onOpenRoutineTemplates = {},
                         onToggleNotifications = {}, onToggleDarkMode = {}

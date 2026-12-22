@@ -149,7 +149,7 @@ flowchart TD
 
 - **Workspace lifecycle.** [AuthViewModel](app/src/main/java/com/doin/app/auth/AuthViewModel.kt) selects the store, pauses a running timer on account changes and retires the previous workspace.
 - **Task and timer state.** [DoinViewModel](app/src/main/java/com/doin/app/viewmodel/DoinViewModel.kt) coordinates task edits, templates and session history. The domain layer calculates progress, scheduling conflicts and timer duration.
-- **Offline edits.** [AccountStore](app/src/main/java/com/doin/app/data/AccountStore.kt) saves changes locally. [FirestoreSync](app/src/main/java/com/doin/app/data/FirestoreSync.kt) checks revisions in transactions and processes server-confirmed snapshots. Deletion markers prevent stale copies from restoring deleted items.
+- **Offline edits.** [AccountStore](app/src/main/java/com/doin/app/data/AccountStore.kt) saves changes locally. [FirestoreSync](app/src/main/java/com/doin/app/data/FirestoreSync.kt) checks revisions in transactions and processes server-confirmed snapshots. Record tombstones prevent stale copies from restoring removed items.
 - **Background alerts.** [Focus alarms](app/src/main/java/com/doin/app/focus/FocusAlarm.kt) and [task reminders](app/src/main/java/com/doin/app/reminders/TaskReminders.kt) use separate one-shot alarms. They recheck persisted state before acting. Alerts can arrive late when exact alarm access is unavailable.
 
 ## Project structure
@@ -175,8 +175,6 @@ DOIN/
 │       ├── test/                  Local JVM and Robolectric tests
 │       └── androidTest/           Device instrumentation test
 ├── gradle/                        Version catalog, JVM criteria and wrapper
-├── operator/                      Private Admin SDK deletion processor and runbook
-├── web/delete-account/             Browser deletion request page (unconfigured)
 ├── tests/rules.mjs                Firestore emulator checks
 ├── firebase.json                  Emulator and rules configuration
 ├── firestore.rules                Owner-only document access rules
@@ -263,11 +261,9 @@ Firebase Authentication handles sign-in. The app’s Firestore records exclude a
 
 The [security rules](firestore.rules) restrict access to the matching UID under `users/{uid}`. The app reads `settings/profile` and `settings/preferences` individually and stores tasks, finished sessions and templates in separate subcollections. **Synced** requires server confirmation with no pending edits.
 
-### Account deletion
+### Release blocker: account deletion
 
-Signed-in users choose **Profile → Delete Account** and type `DELETE`. Only stale sessions need another sign-in check. The server blocks account writes on acceptance. A trusted worker automatically removes and verifies the user’s cloud records and Firebase identity. DOIN then erases that workspace and returns to login. If verification is delayed the workspace stays locked.
-
-The [operator guide](operator/README.md) covers Spark quotas, the required always-on host, recovery and release checks. The [browser request page](web/delete-account/index.html) works independently of Android once configured. Its public configuration and hosting are still pending. Play Console requires a verified public URL before release.
+This development version does not provide in-app or web account deletion. Account deletion must be reimplemented and verified before Google Play release. Do not treat this temporary removal as a release-ready privacy workflow.
 
 ## Future roadmap
 

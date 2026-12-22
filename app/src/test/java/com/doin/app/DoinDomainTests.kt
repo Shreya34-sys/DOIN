@@ -11,6 +11,7 @@ import com.doin.app.model.FocusTimerStatus
 import com.doin.app.model.InsightsPeriod
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
+import com.doin.app.ui.components.DoinFormatters
 import com.doin.app.viewmodel.DoinClock
 import com.doin.app.viewmodel.DoinViewModel
 import org.junit.Assert.assertEquals
@@ -218,5 +219,57 @@ class DoinDomainTests {
         val reloadedVm = DoinViewModel(store = store, clock = clock, autoTickEnabled = false)
         assertEquals(4, reloadedVm.uiState.value.data.tasks.size)
         assertEquals(1, reloadedVm.uiState.value.data.sessions.size)
+    }
+
+    @Test
+    fun customHmsDuration_calculatesTotalsGuardsZeroAndLocksWhileRunning() {
+        val clock = FakeClock(currentDate = DoinDate(2026, 12, 18), wallMs = 500_000L)
+        val store = InMemoryDoinStore()
+        val vm = DoinViewModel(store = store, clock = clock, autoTickEnabled = false)
+
+        // Default Custom duration is 45m (00:45:00)
+        assertEquals(45 * 60_000L, ActiveTimerState(mode = FocusMode.CUSTOM).targetDurationMs)
+        assertEquals("00:45", DoinFormatters.formatTimerClock(45))
+        assertEquals("02:30:45", DoinFormatters.formatTimerClock(2 * 3600L + 30 * 60L + 45L))
+        assertEquals("2h 30m 45s", DoinFormatters.formatHmsCompact(2 * 3600L + 30 * 60L + 45L))
+
+        vm.selectFocusMode(FocusMode.CUSTOM)
+
+        // Setting 00:00:00 disables Start
+        vm.setCustomFocusDuration(0, 0, 0)
+        assertEquals(0L, vm.uiState.value.data.activeTimer.targetDurationMs)
+        assertFalse(vm.uiState.value.data.activeTimer.canStart)
+        vm.toggleTimerPlayPause()
+        assertEquals(FocusTimerStatus.IDLE, vm.uiState.value.data.activeTimer.status)
+
+        // Setting 1h 2m 30s calculates total = 3750s (3_750_000 ms)
+        vm.setCustomFocusDuration(1, 2, 30)
+        val configured = vm.uiState.value.data.activeTimer
+        assertEquals(1, configured.customHoursPart)
+        assertEquals(2, configured.customMinutesPart)
+        assertEquals(30, configured.customSecondsPart)
+        assertEquals(3_750_000L, configured.targetDurationMs)
+        assertTrue(configured.canStart)
+
+        // Start running -> duration changes are blocked while running or paused
+        vm.toggleTimerPlayPause()
+        assertEquals(FocusTimerStatus.RUNNING, vm.uiState.value.data.activeTimer.status)
+        vm.setCustomFocusDuration(0, 10, 0)
+        assertEquals(3_750_000L, vm.uiState.value.data.activeTimer.targetDurationMs)
+
+        clock.wallMs += 30_000L
+        vm.toggleTimerPlayPause() // Pause
+        assertEquals(FocusTimerStatus.PAUSED, vm.uiState.value.data.activeTimer.status)
+        vm.setCustomFocusDuration(0, 5, 0)
+        assertEquals(3_750_000L, vm.uiState.value.data.activeTimer.targetDurationMs)
+
+        // Resume, advance 30s, finish -> records 60s into Focus History and preserves configured duration
+        vm.toggleTimerPlayPause()
+        clock.wallMs += 30_000L
+        vm.finishFocusSession()
+        assertEquals(FocusTimerStatus.IDLE, vm.uiState.value.data.activeTimer.status)
+        assertEquals(1, vm.uiState.value.data.sessions.size)
+        assertEquals(60_000L, vm.uiState.value.data.sessions.single().durationMs)
+        assertEquals(3_750_000L, vm.uiState.value.data.activeTimer.targetDurationMs)
     }
 }

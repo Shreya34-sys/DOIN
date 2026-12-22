@@ -7,6 +7,7 @@ import com.doin.app.data.DoinStore
 import com.doin.app.data.AccountStore
 import com.doin.app.data.SyncStatus
 import com.doin.app.domain.DoinCalculators
+import com.doin.app.domain.RecurrenceEngine
 import com.doin.app.domain.TimerEngine
 import com.doin.app.model.ActiveTimerState
 import com.doin.app.model.DoinDate
@@ -17,11 +18,17 @@ import com.doin.app.model.FocusTimerStatus
 import com.doin.app.model.InsightsPeriod
 import com.doin.app.model.NotificationItem
 import com.doin.app.model.PlannerViewMode
+import com.doin.app.model.RecurrenceEditScope
+import com.doin.app.model.RecurrenceEndType
+import com.doin.app.model.RecurrenceRule
 import com.doin.app.data.DEVICE_PREFIX
 import com.doin.app.data.deviceOnly
 import com.doin.app.model.RoutineTemplate
+import com.doin.app.model.SubtaskItem
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
+import com.doin.app.model.TaskPriority
+import com.doin.app.model.TaskSortMode
 import com.doin.app.model.TemplateBlockSpec
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -71,6 +78,8 @@ data class DoinUiState(
     val currentMinuteOfDay: Int = 9 * 60,
     val plannerViewMode: PlannerViewMode = PlannerViewMode.DAY,
     val insightsPeriod: InsightsPeriod = InsightsPeriod.WEEKLY,
+    val taskSortMode: TaskSortMode = TaskSortMode.CHRONOLOGICAL,
+    val priorityFilter: TaskPriority? = null,
     val data: DoinPersistentState = DoinPersistentState(),
     val notifications: List<NotificationItem> = emptyList(),
     val unreadNotificationCount: Int = 0,
@@ -118,7 +127,8 @@ class DoinViewModel(
             if (data.activeTimer.status != FocusTimerStatus.RUNNING) stopTickerLoop()
             _uiState.update { prev ->
                 buildUiState(prev.selectedTab, prev.selectedDate, prev.plannerViewMode,
-                    prev.insightsPeriod, data, prev.pendingSessionAction, prev.statusBannerMessage)
+                    prev.insightsPeriod, data, prev.pendingSessionAction, prev.statusBannerMessage,
+                    prev.taskSortMode, prev.priorityFilter)
             }
         }
         reconcileTimerIfExpired()
@@ -169,7 +179,9 @@ class DoinViewModel(
         insightsPeriod: InsightsPeriod,
         data: DoinPersistentState,
         pendingAction: PendingSessionAction?,
-        bannerMessage: String?
+        bannerMessage: String?,
+        taskSortMode: TaskSortMode = TaskSortMode.CHRONOLOGICAL,
+        priorityFilter: TaskPriority? = null
     ): DoinUiState {
         val today = clock.today()
         val notifications = computeLocalNotifications(today, data)
@@ -182,6 +194,8 @@ class DoinViewModel(
             currentMinuteOfDay = clock.currentMinuteOfDay(),
             plannerViewMode = plannerViewMode,
             insightsPeriod = insightsPeriod,
+            taskSortMode = taskSortMode,
+            priorityFilter = priorityFilter,
             data = data,
             notifications = notifications,
             unreadNotificationCount = unreadCount,
@@ -196,7 +210,7 @@ class DoinViewModel(
     ): List<NotificationItem> {
         val items = mutableListOf<NotificationItem>()
         val todayIso = today.toIsoString()
-        val todayBlocks = data.tasks.filter { it.dateIso == todayIso }
+        val todayBlocks = RecurrenceEngine.expandForDate(data.tasks, today)
         val conflicts = DoinCalculators.analyzeDayConflicts(todayBlocks)
         if (conflicts.conflictPairCount > 0) {
             val id = "conflict_${todayIso}_${conflicts.conflictPairCount}"
@@ -251,7 +265,9 @@ class DoinViewModel(
                 insightsPeriod = prev.insightsPeriod,
                 data = updatedData,
                 pendingAction = pendingAction,
-                bannerMessage = bannerMessage
+                bannerMessage = bannerMessage,
+                taskSortMode = prev.taskSortMode,
+                priorityFilter = prev.priorityFilter
             )
         }
     }
@@ -267,7 +283,9 @@ class DoinViewModel(
                 insightsPeriod = prev.insightsPeriod,
                 data = prev.data,
                 pendingAction = prev.pendingSessionAction,
-                bannerMessage = prev.statusBannerMessage
+                bannerMessage = prev.statusBannerMessage,
+                taskSortMode = prev.taskSortMode,
+                priorityFilter = prev.priorityFilter
             )
         }
     }
@@ -292,6 +310,14 @@ class DoinViewModel(
         _uiState.update { it.copy(insightsPeriod = period) }
     }
 
+    fun setTaskSortMode(mode: TaskSortMode) {
+        _uiState.update { it.copy(taskSortMode = mode) }
+    }
+
+    fun setPriorityFilter(priority: TaskPriority?) {
+        _uiState.update { it.copy(priorityFilter = priority) }
+    }
+
     fun markAllNotificationsRead() {
         val currentIds = _uiState.value.notifications.map { it.id }.toSet()
         commitData { data ->
@@ -307,21 +333,31 @@ class DoinViewModel(
         startMinute: Int,
         endMinute: Int,
         categoryId: String,
-        isRecurring: Boolean = false
+        isRecurring: Boolean = false,
+        recurrence: RecurrenceRule = RecurrenceRule(),
+        subtasks: List<SubtaskItem> = emptyList(),
+        priority: TaskPriority = TaskPriority.NONE
     ): TaskBlock? {
         val cleanTitle = title.trim()
         if (cleanTitle.isEmpty()) return null
         val safeStart = startMinute.coerceIn(0, 23 * 60 + 45)
         val safeEnd = endMinute.coerceIn(safeStart + 15, 24 * 60)
+        val id = "task_${UUID.randomUUID()}"
+        val repeating = recurrence.isRepeating
+        val cleanSubtasks = sanitizeSubtasks(subtasks)
         val newBlock = TaskBlock(
-            id = "task_${UUID.randomUUID()}",
+            id = id,
             title = cleanTitle,
             dateIso = date.toIsoString(),
             startMinute = safeStart,
             endMinute = safeEnd,
             categoryId = categoryId,
             isCompleted = false,
-            isRecurring = isRecurring
+            isRecurring = isRecurring || repeating,
+            priority = priority,
+            seriesId = if (repeating) id else null,
+            recurrence = recurrence,
+            subtasks = cleanSubtasks
         )
         commitData(bannerMessage = "Added \"$cleanTitle\"") { data ->
             data.copy(tasks = data.tasks + newBlock)
@@ -329,7 +365,27 @@ class DoinViewModel(
         return newBlock
     }
 
-    fun updateTask(updated: TaskBlock) {
+    private fun sanitizeSubtasks(subtasks: List<SubtaskItem>): List<SubtaskItem> {
+        val seenIds = mutableSetOf<String>()
+        return subtasks.mapNotNull { sub ->
+            val clean = sub.title.trim()
+            if (clean.isEmpty()) null else {
+                val uniqueId = if (sub.id.isNotBlank() && seenIds.add(sub.id)) {
+                    sub.id
+                } else {
+                    val generated = "sub_${UUID.randomUUID()}"
+                    seenIds.add(generated)
+                    generated
+                }
+                sub.copy(id = uniqueId, title = clean)
+            }
+        }
+    }
+
+    fun updateTask(
+        updated: TaskBlock,
+        scope: RecurrenceEditScope = RecurrenceEditScope.THIS_OCCURRENCE
+    ) {
         val cleanTitle = updated.title.trim()
         if (cleanTitle.isEmpty()) return
         val safeStart = updated.startMinute.coerceIn(0, 23 * 60 + 45)
@@ -337,88 +393,399 @@ class DoinViewModel(
         val normalized = updated.copy(
             title = cleanTitle,
             startMinute = safeStart,
-            endMinute = safeEnd
+            endMinute = safeEnd,
+            isRecurring = updated.isRecurring || updated.recurrence.isRepeating || updated.seriesId != null,
+            subtasks = sanitizeSubtasks(updated.subtasks)
         )
         commitData(bannerMessage = "Updated \"$cleanTitle\"") { data ->
-            data.copy(tasks = data.tasks.map { if (it.id == normalized.id) normalized else it })
+            val updatedTasks = applyTaskUpdate(data.tasks, normalized, scope)
+            data.copy(tasks = updatedTasks)
         }
     }
 
-    fun deleteTask(taskId: String) {
+    private fun applyTaskUpdate(
+        tasks: List<TaskBlock>,
+        normalized: TaskBlock,
+        scope: RecurrenceEditScope
+    ): List<TaskBlock> {
+        val sId = normalized.seriesId
+        if (sId == null) {
+            val directExists = tasks.any { it.id == normalized.id }
+            if (!directExists) return tasks
+            val promoted = if (normalized.recurrence.isRepeating) {
+                normalized.copy(seriesId = normalized.id, isRecurring = true)
+            } else {
+                normalized
+            }
+            return tasks.map { if (it.id == normalized.id) promoted else it }
+        }
+
+        val master = tasks.firstOrNull { (it.seriesId == sId || it.id == sId) && it.recurrence.isRepeating }
+        if (master == null) {
+            return tasks.map { if (it.id == normalized.id) normalized else it }
+        }
+
+        val occIso = normalized.effectiveOccurrenceDateIso
+        return when (scope) {
+            RecurrenceEditScope.THIS_OCCURRENCE -> {
+                val overrideId = RecurrenceEngine.occurrenceId(sId, occIso)
+                val overrideBlock = normalized.copy(
+                    id = overrideId,
+                    seriesId = sId,
+                    occurrenceDateIso = occIso,
+                    recurrence = RecurrenceRule(),
+                    isRecurring = true,
+                    skippedDates = emptySet(),
+                    completedDates = emptySet()
+                )
+                val withoutOldOverride = tasks.filterNot { it.id == overrideId }
+                withoutOldOverride + overrideBlock
+            }
+
+            RecurrenceEditScope.ENTIRE_SERIES -> {
+                val validSubIds = normalized.subtasks.map { it.id }.toSet()
+                val prunedSubMap = master.subtaskCompletedByDate.mapValues { (_, ids) ->
+                    ids.intersect(validSubIds)
+                }.filterValues { it.isNotEmpty() }
+                val masterUpdated = master.copy(
+                    title = normalized.title,
+                    startMinute = normalized.startMinute,
+                    endMinute = normalized.endMinute,
+                    categoryId = normalized.categoryId,
+                    isRecurring = normalized.recurrence.isRepeating,
+                    recurrence = if (normalized.recurrence.isRepeating) normalized.recurrence else master.recurrence,
+                    notes = normalized.notes,
+                    priority = normalized.priority,
+                    subtasks = normalized.subtasks.map { it.copy(isCompleted = false) },
+                    subtaskCompletedByDate = prunedSubMap
+                )
+                // Remove detached overrides so series edits propagate cleanly, preserving master completions/skips
+                tasks.filterNot { it.seriesId == sId && it.id != master.id }
+                    .map { if (it.id == master.id) masterUpdated else it }
+            }
+
+            RecurrenceEditScope.THIS_AND_FUTURE -> {
+                val occDate = DoinDate.fromIsoString(occIso) ?: return tasks
+                val masterAnchor = DoinDate.fromIsoString(master.dateIso) ?: return tasks
+                if (occDate <= masterAnchor) {
+                    val validSubIds = normalized.subtasks.map { it.id }.toSet()
+                    val prunedSubMap = master.subtaskCompletedByDate.mapValues { (_, ids) ->
+                        ids.intersect(validSubIds)
+                    }.filterValues { it.isNotEmpty() }
+                    val masterUpdated = master.copy(
+                        title = normalized.title,
+                        dateIso = occIso,
+                        startMinute = normalized.startMinute,
+                        endMinute = normalized.endMinute,
+                        categoryId = normalized.categoryId,
+                        recurrence = if (normalized.recurrence.isRepeating) normalized.recurrence else master.recurrence,
+                        isRecurring = normalized.recurrence.isRepeating,
+                        notes = normalized.notes,
+                        priority = normalized.priority,
+                        subtasks = normalized.subtasks.map { it.copy(isCompleted = false) },
+                        subtaskCompletedByDate = prunedSubMap
+                    )
+                    return tasks.filterNot { it.seriesId == sId && it.id != master.id }
+                        .map { if (it.id == master.id) masterUpdated else it }
+                }
+
+                val prevDay = occDate.minusDays(1)
+                val oldRule = master.recurrence
+                val truncatedRule = oldRule.copy(
+                    endType = RecurrenceEndType.ON_DATE,
+                    endDateIso = prevDay.toIsoString(),
+                    endCount = null
+                )
+                val truncatedMaster = master.copy(
+                    recurrence = truncatedRule,
+                    skippedDates = master.skippedDates.filter { it < occIso }.toSet(),
+                    completedDates = master.completedDates.filter { it < occIso }.toSet(),
+                    subtaskCompletedByDate = master.subtaskCompletedByDate.filterKeys { it < occIso }
+                )
+
+                val nextRuleRaw = if (normalized.recurrence.isRepeating) normalized.recurrence else oldRule
+                val nextRule = if (nextRuleRaw.endType == RecurrenceEndType.AFTER_COUNT && nextRuleRaw.endCount != null) {
+                    val priorCount = RecurrenceEngine.countOccurrencesUpTo(master, prevDay)
+                    val remaining = (nextRuleRaw.endCount - priorCount).coerceAtLeast(1)
+                    nextRuleRaw.copy(endCount = remaining)
+                } else {
+                    nextRuleRaw
+                }
+
+                val newSeriesId = if (master.id.deviceOnly()) {
+                    "${com.doin.app.data.DEVICE_PREFIX}${UUID.randomUUID()}"
+                } else {
+                    "task_${UUID.randomUUID()}"
+                }
+                val newSeriesMaster = TaskBlock(
+                    id = newSeriesId,
+                    title = normalized.title,
+                    dateIso = occIso,
+                    startMinute = normalized.startMinute,
+                    endMinute = normalized.endMinute,
+                    categoryId = normalized.categoryId,
+                    isCompleted = normalized.isCompleted,
+                    isRecurring = nextRule.isRepeating,
+                    notes = normalized.notes,
+                    priority = normalized.priority,
+                    seriesId = if (nextRule.isRepeating) newSeriesId else null,
+                    recurrence = nextRule,
+                    subtasks = normalized.subtasks.map { it.copy(isCompleted = false) }
+                )
+
+                val kept = tasks
+                    .filterNot { it.seriesId == sId && it.id != master.id && it.effectiveOccurrenceDateIso >= occIso }
+                    .map { if (it.id == master.id) truncatedMaster else it }
+                kept + newSeriesMaster
+            }
+        }
+    }
+
+    fun skipTaskOccurrence(taskId: String) {
+        deleteTask(taskId, RecurrenceEditScope.THIS_OCCURRENCE, banner = "Occurrence skipped")
+    }
+
+    fun deleteTask(
+        taskId: String,
+        scope: RecurrenceEditScope = RecurrenceEditScope.THIS_OCCURRENCE,
+        banner: String = "Task deleted"
+    ) {
         val now = clock.nowWallMs()
         val wasActive = _uiState.value.data.activeTimer.taskId == taskId
         if (wasActive) stopTickerLoop()
-        commitData(bannerMessage = "Task deleted") { data ->
+        commitData(bannerMessage = banner) { data ->
             val nextTimer = if (data.activeTimer.taskId == taskId) {
                 TimerEngine.reset(data.activeTimer).copy(taskId = null)
             } else {
                 data.activeTimer
             }
+            val expandedMatch = findExpandedOrStoredTask(data.tasks, taskId)
+            val sId = expandedMatch?.seriesId
+            val updatedTasks = if (sId == null) {
+                data.tasks.filterNot { it.id == taskId }
+            } else {
+                val master = data.tasks.firstOrNull { (it.seriesId == sId || it.id == sId) && it.recurrence.isRepeating }
+                val occIso = expandedMatch.effectiveOccurrenceDateIso
+                when (scope) {
+                    RecurrenceEditScope.ENTIRE_SERIES -> {
+                        data.tasks.filterNot { it.seriesId == sId || it.id == sId }
+                    }
+                    RecurrenceEditScope.THIS_AND_FUTURE -> {
+                        val occDate = DoinDate.fromIsoString(occIso)
+                        if (master == null || occDate == null) {
+                            data.tasks.filterNot { it.seriesId == sId || it.id == sId }
+                        } else {
+                            val anchor = DoinDate.fromIsoString(master.dateIso)
+                            if (anchor == null || occDate <= anchor) {
+                                data.tasks.filterNot { it.seriesId == sId || it.id == sId }
+                            } else {
+                                val truncated = master.copy(
+                                    recurrence = master.recurrence.copy(
+                                        endType = RecurrenceEndType.ON_DATE,
+                                        endDateIso = occDate.minusDays(1).toIsoString(),
+                                        endCount = null
+                                    ),
+                                    skippedDates = master.skippedDates.filter { it < occIso }.toSet(),
+                                    completedDates = master.completedDates.filter { it < occIso }.toSet()
+                                )
+                                data.tasks
+                                    .filterNot { it.seriesId == sId && it.id != master.id && it.effectiveOccurrenceDateIso >= occIso }
+                                    .map { if (it.id == master.id) truncated else it }
+                            }
+                        }
+                    }
+                    RecurrenceEditScope.THIS_OCCURRENCE -> {
+                        val overrideId = RecurrenceEngine.occurrenceId(sId, occIso)
+                        val withoutOverride = data.tasks.filterNot { it.id == overrideId }
+                        if (master != null) {
+                            withoutOverride.map {
+                                if (it.id == master.id) it.copy(skippedDates = it.skippedDates + occIso) else it
+                            }
+                        } else {
+                            withoutOverride.filterNot { it.id == taskId }
+                        }
+                    }
+                }
+            }
             data.copy(
-                tasks = data.tasks.filterNot { it.id == taskId },
+                tasks = updatedTasks,
                 activeTimer = nextTimer
             )
         }
         _nowWallMs.value = now
     }
 
+    private fun findExpandedOrStoredTask(tasks: List<TaskBlock>, taskId: String): TaskBlock? {
+        tasks.firstOrNull { it.id == taskId }?.let { return it }
+        // Parse deterministic occurrence ID: "<seriesId>_occ_<yyyy-MM-dd>"
+        val marker = "_occ_"
+        val idx = taskId.lastIndexOf(marker)
+        if (idx > 0) {
+            val datePart = taskId.substring(idx + marker.length)
+            val date = DoinDate.fromIsoString(datePart)
+            if (date != null) {
+                return RecurrenceEngine.expandForDate(tasks, date).firstOrNull { it.id == taskId }
+            }
+        }
+        return null
+    }
+
     fun toggleTaskCompleted(taskId: String) {
         val now = clock.nowWallMs()
-        val target = _uiState.value.data.tasks.firstOrNull { it.id == taskId } ?: return
+        val tasks = _uiState.value.data.tasks
+        val target = findExpandedOrStoredTask(tasks, taskId) ?: return
         val markingComplete = !target.isCompleted
         val timerMatchesTask = _uiState.value.data.activeTimer.taskId == taskId &&
             _uiState.value.data.activeTimer.hasUnfinishedProgress
 
-        if (markingComplete && timerMatchesTask) {
-            // Finish active focus session when completing its active task from Home/Timeline
-            val (nextTimer, record) = TimerEngine.finish(
+        val (nextTimer, record) = if (markingComplete && timerMatchesTask) {
+            stopTickerLoop()
+            TimerEngine.finish(
                 timer = _uiState.value.data.activeTimer,
                 nowWallMs = now,
-                tasks = _uiState.value.data.tasks,
+                tasks = tasks,
                 newSessionId = "sess_${UUID.randomUUID()}",
                 dateIso = clock.today().toIsoString()
             )
-            stopTickerLoop()
-            commitData { data ->
-                data.copy(
-                    tasks = data.tasks.map {
-                        if (it.id == taskId) it.copy(isCompleted = true) else it
-                    },
-                    sessions = if (record != null) data.sessions + record else data.sessions,
-                    activeTimer = nextTimer
-                )
-            }
-            _nowWallMs.value = now
         } else {
-            commitData { data ->
-                data.copy(
-                    tasks = data.tasks.map {
-                        if (it.id == taskId) it.copy(isCompleted = markingComplete) else it
+            _uiState.value.data.activeTimer to null
+        }
+
+        commitData { data ->
+            val storedDirect = data.tasks.firstOrNull { it.id == taskId }
+            val updatedTasks = if (storedDirect != null && !storedDirect.recurrence.isRepeating) {
+                data.tasks.map { if (it.id == taskId) it.copy(isCompleted = markingComplete) else it }
+            } else if (target.seriesId != null) {
+                val sId = target.seriesId
+                val occIso = target.effectiveOccurrenceDateIso
+                data.tasks.map { item ->
+                    if ((item.seriesId == sId || item.id == sId) && item.recurrence.isRepeating) {
+                        val nextCompleted = if (markingComplete) item.completedDates + occIso else item.completedDates - occIso
+                        item.copy(
+                            completedDates = nextCompleted,
+                            isCompleted = if (occIso == item.dateIso) markingComplete else item.isCompleted
+                        )
+                    } else {
+                        item
                     }
-                )
+                }
+            } else {
+                data.tasks.map { if (it.id == taskId) it.copy(isCompleted = markingComplete) else it }
             }
+            data.copy(
+                tasks = updatedTasks,
+                sessions = if (record != null) data.sessions + record else data.sessions,
+                activeTimer = nextTimer
+            )
+        }
+        _nowWallMs.value = now
+    }
+
+    fun toggleSubtaskCompleted(taskId: String, subtaskId: String) {
+        val target = findExpandedOrStoredTask(_uiState.value.data.tasks, taskId) ?: return
+        if (target.subtasks.none { it.id == subtaskId }) return
+
+        commitData { data ->
+            val storedDirect = data.tasks.firstOrNull { it.id == taskId }
+            val updatedTasks = if (storedDirect != null && !storedDirect.recurrence.isRepeating) {
+                data.tasks.map { task ->
+                    if (task.id == taskId) {
+                        task.copy(
+                            subtasks = task.subtasks.map { sub ->
+                                if (sub.id == subtaskId) sub.copy(isCompleted = !sub.isCompleted) else sub
+                            }
+                        )
+                    } else {
+                        task
+                    }
+                }
+            } else if (target.seriesId != null) {
+                val sId = target.seriesId
+                val occIso = target.effectiveOccurrenceDateIso
+                data.tasks.map { item ->
+                    if ((item.seriesId == sId || item.id == sId) && item.recurrence.isRepeating) {
+                        val baseDone = item.subtaskCompletedByDate[occIso] ?: if (occIso == item.dateIso) {
+                            item.subtasks.filter { it.isCompleted }.map { it.id }.toSet()
+                        } else {
+                            emptySet()
+                        }
+                        val nextDone = if (subtaskId in baseDone) baseDone - subtaskId else baseDone + subtaskId
+                        item.copy(
+                            subtaskCompletedByDate = item.subtaskCompletedByDate + (occIso to nextDone)
+                        )
+                    } else {
+                        item
+                    }
+                }
+            } else {
+                data.tasks.map { task ->
+                    if (task.id == taskId) {
+                        task.copy(
+                            subtasks = task.subtasks.map { sub ->
+                                if (sub.id == subtaskId) sub.copy(isCompleted = !sub.isCompleted) else sub
+                            }
+                        )
+                    } else {
+                        task
+                    }
+                }
+            }
+            data.copy(tasks = updatedTasks)
+        }
+    }
+
+    fun reorderSubtask(taskId: String, fromIndex: Int, toIndex: Int) {
+        val target = findExpandedOrStoredTask(_uiState.value.data.tasks, taskId) ?: return
+        if (fromIndex == toIndex) return
+        if (fromIndex !in target.subtasks.indices || toIndex !in target.subtasks.indices) return
+
+        commitData { data ->
+            val storedDirect = data.tasks.firstOrNull { it.id == taskId }
+            val updatedTasks = if (storedDirect != null && !storedDirect.recurrence.isRepeating) {
+                data.tasks.map { task ->
+                    if (task.id == taskId) {
+                        val mutable = task.subtasks.toMutableList()
+                        val moved = mutable.removeAt(fromIndex)
+                        mutable.add(toIndex, moved)
+                        task.copy(subtasks = mutable)
+                    } else {
+                        task
+                    }
+                }
+            } else if (target.seriesId != null) {
+                val sId = target.seriesId
+                data.tasks.map { item ->
+                    if ((item.seriesId == sId || item.id == sId) && item.recurrence.isRepeating) {
+                        val mutable = item.subtasks.toMutableList()
+                        if (fromIndex in mutable.indices && toIndex in mutable.indices) {
+                            val moved = mutable.removeAt(fromIndex)
+                            mutable.add(toIndex, moved)
+                        }
+                        item.copy(subtasks = mutable)
+                    } else {
+                        item
+                    }
+                }
+            } else {
+                data.tasks
+            }
+            data.copy(tasks = updatedTasks)
         }
     }
 
     fun rescheduleTaskByMinutes(taskId: String, deltaMinutes: Int) {
-        val task = _uiState.value.data.tasks.firstOrNull { it.id == taskId } ?: return
+        val task = findExpandedOrStoredTask(_uiState.value.data.tasks, taskId) ?: return
         val duration = task.durationMinutes.coerceAtLeast(15)
         val newStart = (task.startMinute + deltaMinutes).coerceIn(0, 24 * 60 - duration)
         val newEnd = (newStart + duration).coerceAtMost(24 * 60)
-        commitData { data ->
-            data.copy(
-                tasks = data.tasks.map {
-                    if (it.id == taskId) it.copy(startMinute = newStart, endMinute = newEnd) else it
-                }
-            )
-        }
+        val updated = task.copy(startMinute = newStart, endMinute = newEnd)
+        updateTask(updated, RecurrenceEditScope.THIS_OCCURRENCE)
     }
 
     fun copyDayTasks(fromDate: DoinDate, toDate: DoinDate, replaceExisting: Boolean) {
         if (fromDate == toDate) return
-        val fromIso = fromDate.toIsoString()
         val toIso = toDate.toIsoString()
-        val sourceBlocks = _uiState.value.data.tasks.filter { it.dateIso == fromIso }
+        val sourceBlocks = RecurrenceEngine.expandForDate(_uiState.value.data.tasks, fromDate)
         if (sourceBlocks.isEmpty()) {
             _uiState.update { it.copy(statusBannerMessage = "No blocks to copy from ${fromDate.shortMonthName()} ${fromDate.dayOfMonth}") }
             return
@@ -440,7 +807,18 @@ class DoinViewModel(
                     id = (if (src.id.deviceOnly()) DEVICE_PREFIX else "task_") + UUID.randomUUID(),
                     dateIso = toIso,
                     isCompleted = false,
-                    isCalendarImported = false
+                    isRecurring = false,
+                    isCalendarImported = false,
+                    priority = src.priority,
+                    seriesId = null,
+                    occurrenceDateIso = null,
+                    recurrence = RecurrenceRule(),
+                    skippedDates = emptySet(),
+                    completedDates = emptySet(),
+                    subtasks = src.subtasks.map {
+                        SubtaskItem(id = "sub_${UUID.randomUUID()}", title = it.title, isCompleted = false)
+                    },
+                    subtaskCompletedByDate = emptyMap()
                 )
             }
             data.copy(tasks = keptOtherTasks + copied)
@@ -471,7 +849,11 @@ class DoinViewModel(
                     endMinute = spec.endMinute,
                     categoryId = spec.categoryId,
                     isCompleted = false,
-                    isRecurring = spec.isRecurring
+                    isRecurring = spec.isRecurring,
+                    priority = spec.priority,
+                    subtasks = spec.subtasks.map {
+                        SubtaskItem(id = "sub_${UUID.randomUUID()}", title = it.title, isCompleted = false)
+                    }
                 )
             }
             data.copy(
@@ -485,9 +867,7 @@ class DoinViewModel(
     fun saveDayAsTemplate(name: String, date: DoinDate) {
         val cleanName = name.trim()
         if (cleanName.isEmpty()) return
-        val dateIso = date.toIsoString()
-        val blocks = _uiState.value.data.tasks
-            .filter { it.dateIso == dateIso }
+        val blocks = RecurrenceEngine.expandForDate(_uiState.value.data.tasks, date)
             .sortedBy { it.startMinute }
         if (blocks.isEmpty()) return
         val newTemplate = RoutineTemplate(
@@ -499,7 +879,9 @@ class DoinViewModel(
                     startMinute = it.startMinute,
                     endMinute = it.endMinute,
                     categoryId = it.categoryId,
-                    isRecurring = it.isRecurring
+                    isRecurring = it.isRecurring,
+                    subtasks = it.subtasks.map { sub -> sub.copy(isCompleted = false) },
+                    priority = it.priority
                 )
             }
         )
@@ -534,8 +916,13 @@ class DoinViewModel(
             } else {
                 TimerEngine.startOrResume(
                     ActiveTimerState(
-                        mode = if (data.activeTimer.mode.isBreak) FocusMode.POMODORO else data.activeTimer.mode,
+                        mode = when {
+                            data.activeTimer.mode.isBreak -> FocusMode.POMODORO
+                            data.activeTimer.mode == FocusMode.CUSTOM && !data.activeTimer.canStart -> FocusMode.POMODORO
+                            else -> data.activeTimer.mode
+                        },
                         customMinutes = data.activeTimer.customMinutes,
+                        customSeconds = data.activeTimer.customSeconds,
                         sessionNumber = data.activeTimer.sessionNumber,
                         totalSessionsInCycle = data.activeTimer.totalSessionsInCycle
                     ),
@@ -580,11 +967,34 @@ class DoinViewModel(
     }
 
     fun setCustomFocusMinutes(minutes: Int) {
-        val safe = minutes.coerceIn(1, 180)
+        val safe = minutes.coerceIn(0, 5999)
         val currentTimer = _uiState.value.data.activeTimer
         if (currentTimer.hasUnfinishedProgress && currentTimer.mode == FocusMode.CUSTOM) return
         commitData { data ->
-            data.copy(activeTimer = data.activeTimer.copy(customMinutes = safe))
+            data.copy(
+                activeTimer = data.activeTimer.copy(
+                    customMinutes = safe,
+                    customSeconds = 0
+                )
+            )
+        }
+    }
+
+    fun setCustomFocusDuration(hours: Int, minutes: Int, seconds: Int) {
+        val currentTimer = _uiState.value.data.activeTimer
+        if (currentTimer.hasUnfinishedProgress && currentTimer.mode == FocusMode.CUSTOM) return
+        val safeHours = hours.coerceIn(0, 99)
+        val safeMinutes = minutes.coerceIn(0, 59)
+        val safeSeconds = seconds.coerceIn(0, 59)
+        val totalMinutes = safeHours * 60 + safeMinutes
+        if (currentTimer.customMinutes == totalMinutes && currentTimer.customSeconds == safeSeconds) return
+        commitData { data ->
+            data.copy(
+                activeTimer = data.activeTimer.copy(
+                    customMinutes = totalMinutes,
+                    customSeconds = safeSeconds
+                )
+            )
         }
     }
 
@@ -596,10 +1006,11 @@ class DoinViewModel(
         commitData(pendingAction = null) { data ->
             var workingData = data
             if (saveElapsedBeforeSwitch) {
+                val expandedTask = data.activeTimer.taskId?.let { findExpandedOrStoredTask(data.tasks, it) }
                 val (finishedTimer, record) = TimerEngine.finish(
                     timer = data.activeTimer,
                     nowWallMs = now,
-                    tasks = data.tasks,
+                    tasks = listOfNotNull(expandedTask) + data.tasks,
                     newSessionId = "sess_${UUID.randomUUID()}",
                     dateIso = clock.today().toIsoString()
                 )
@@ -646,9 +1057,13 @@ class DoinViewModel(
                 }
             }
             FocusTimerStatus.IDLE, FocusTimerStatus.PAUSED -> {
+                val active = _uiState.value.data.activeTimer
+                if (currentStatus == FocusTimerStatus.IDLE && !active.canStart) {
+                    return
+                }
                 commitData { data ->
-                    val defaultTaskId = data.activeTimer.taskId ?: data.tasks
-                        .filter { it.dateIso == clock.today().toIsoString() && !it.isCompleted }
+                    val defaultTaskId = data.activeTimer.taskId ?: RecurrenceEngine.expandForDate(data.tasks, clock.today())
+                        .filter { !it.isCompleted }
                         .minByOrNull { it.startMinute }
                         ?.id
                     val nextTaskId = if (data.activeTimer.mode.isBreak) data.activeTimer.taskId else defaultTaskId
@@ -684,10 +1099,11 @@ class DoinViewModel(
         val active = _uiState.value.data.activeTimer
         if (active.status == FocusTimerStatus.IDLE && active.accumulatedActiveMs <= 0L) return
 
+        val expandedTask = active.taskId?.let { findExpandedOrStoredTask(_uiState.value.data.tasks, it) }
         val (nextTimer, record) = TimerEngine.finish(
             timer = active,
             nowWallMs = now,
-            tasks = _uiState.value.data.tasks,
+            tasks = listOfNotNull(expandedTask) + _uiState.value.data.tasks,
             newSessionId = "sess_${UUID.randomUUID()}",
             dateIso = clock.dateAt(now).toIsoString()
         )
@@ -714,16 +1130,31 @@ class DoinViewModel(
         stopTickerLoop()
         val active = _uiState.value.data.activeTimer
         val activeTaskId = active.taskId
+        val expandedForTimer = activeTaskId?.let { findExpandedOrStoredTask(_uiState.value.data.tasks, it) }
         val (nextTimer, record) = TimerEngine.finish(
             timer = active,
             nowWallMs = now,
-            tasks = _uiState.value.data.tasks,
+            tasks = listOfNotNull(expandedForTimer) + _uiState.value.data.tasks,
             newSessionId = "sess_${UUID.randomUUID()}",
             dateIso = clock.today().toIsoString()
         )
         commitData(bannerMessage = "Task completed") { data ->
             val updatedTasks = if (activeTaskId != null) {
-                data.tasks.map { if (it.id == activeTaskId) it.copy(isCompleted = true) else it }
+                val target = findExpandedOrStoredTask(data.tasks, activeTaskId)
+                if (target?.seriesId != null && data.tasks.none { it.id == activeTaskId && !it.recurrence.isRepeating }) {
+                    val sId = target.seriesId
+                    val occIso = target.effectiveOccurrenceDateIso
+                    data.tasks.map { item ->
+                        if ((item.seriesId == sId || item.id == sId) && item.recurrence.isRepeating) {
+                            item.copy(
+                                completedDates = item.completedDates + occIso,
+                                isCompleted = if (occIso == item.dateIso) true else item.isCompleted
+                            )
+                        } else item
+                    }
+                } else {
+                    data.tasks.map { if (it.id == activeTaskId) it.copy(isCompleted = true) else it }
+                }
             } else {
                 data.tasks
             }

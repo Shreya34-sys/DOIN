@@ -1,9 +1,9 @@
 package com.doin.app.auth
 
 import com.doin.app.data.DeviceRecords
-import com.doin.app.data.LocalDeletion
-import com.google.firebase.firestore.ListenerRegistration
 import com.doin.app.reminders.TaskReminders
+import com.doin.app.widgets.DoinWidgets
+import com.doin.app.widgets.WidgetSessionBridge
 import kotlinx.coroutines.Job
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelProvider
@@ -51,88 +51,27 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
     private var reminderUpdates: Job? = null
     private val models = ViewModelStore()
     internal val workspace = MutableStateFlow<Workspace?>(null)
-    private val local = LocalDeletion(app)
-    private val service = FirebaseDeletion(auth)
-    private var watch: ListenerRegistration? = null
-    internal val deletion = DeletionFlow(service, ::erase)
-
-    private fun erase(uid: String, status: String): Boolean {
-        if (workspace.value?.uid == uid) {
-            reminderUpdates?.cancel()
-            models.clear() // closes the UID journal, sync listeners and timer ticker
-            workspace.value = null
-        }
-        return local.erase(uid, status)
-    }
-
-    internal fun confirmDeletion(typed: String) {
-        viewModelScope.launch { deletion.confirm(typed) }
-    }
-
-    internal fun verifyDeletion(activity: Activity, provider: Provider, password: String) {
-        viewModelScope.launch {
-            deletion.verify(provider, password) {
-                try {
-                    googleToken(activity)
-                } catch (_: GetCredentialCancellationException) {
-                    null
-                }
-            }
-        }
-    }
-
-    internal fun monitor(uid: String) {
-        if (service.currentUid != uid || controller.state.value.account?.uid != uid) return
-        watch?.remove()
-        watch = service.watch(uid, { deletion.acknowledged(uid, it) }, { watch = null }) {
-            // A returning phone may have missed completion while offline. A
-            // definitive missing identity invalidates its workspace, never
-            // turn a generic sign-out or a network error into deletion.
-            if (local.status(uid) != "completed") erase(uid, "unavailable")
-            if (auth.currentUser?.uid == uid) auth.signOut()
-        }
-    }
-
-    internal fun resumeMonitoring() {
-        if (watch == null) controller.state.value.account?.uid?.let(::monitor)
-    }
 
     init {
         DeviceRecords.removeLegacyMarkers(app)
         auth.addAuthStateListener(listener)
         viewModelScope.launch {
-            deletion.state.collect { controller.finishDeletion(it) }
-        }
-        viewModelScope.launch {
             controller.state.map { it.showForm to it.account?.uid }.distinctUntilChanged().collect { (form, uid) ->
-                watch?.remove()
-                watch = null
-                deletion.bind(uid)
                 reminderUpdates?.cancel()
                 if (form || workspace.value != null) TaskReminders.deactivate(app)
+                WidgetSessionBridge.detach()
                 workspace.value?.model?.pauseForAccountChange()
                 models.clear()
                 workspace.value = null
                 if (!form) {
-                    if (uid != null) {
-                        if (service.currentUid != uid) return@collect
-                        val lock = local.status(uid)
-                        if (lock == "unavailable") {
-                            auth.signOut()
-                            return@collect
-                        }
-                        monitor(uid)
-                        if (lock != null) {
-                            deletion.acknowledged(uid, lock)
-                            return@collect
-                        }
-                    }
                     val store = if (uid == null) SharedPreferencesDoinStore(app) else AccountStore(app, uid)
                     val provider = ViewModelProvider(models, DoinViewModel.Factory(store, alarm = com.doin.app.focus.FocusAlarm(app, uid)))
                     val model = provider[DoinViewModel::class.java]
                     val reminders = TaskReminders(app, uid)
                     reminders.activate(model.uiState.value.data)
+                    WidgetSessionBridge.attach(uid, model, reminders)
                     workspace.value = Workspace(uid, model, reminders)
+                    DoinWidgets.requestUpdateAll(app)
                     reminderUpdates = viewModelScope.launch {
                         var previous = model.uiState.value.data
                         model.uiState.collect { state ->
@@ -141,16 +80,25 @@ class AuthViewModel(app: Application) : AndroidViewModel(app), AuthService {
                                 data.preferences.notificationsEnabled != previous.preferences.notificationsEnabled) {
                                 reminders.reconcile(data)
                             }
+                            if (data.tasks != previous.tasks ||
+                                data.sessions != previous.sessions ||
+                                data.categories != previous.categories ||
+                                data.activeTimer != previous.activeTimer ||
+                                data.preferences != previous.preferences ||
+                                data.profile != previous.profile) {
+                                DoinWidgets.requestUpdateAll(app)
+                            }
                             previous = data
                         }
                     }
+                } else {
+                    DoinWidgets.requestUpdateAll(app)
                 }
             }
         }
     }
 
     override fun onCleared() {
-        watch?.remove()
         models.clear()
         auth.removeAuthStateListener(listener)
     }

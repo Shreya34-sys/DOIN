@@ -632,4 +632,22 @@ object DoinIcons {
             }
         }
     }
+
+    val FlagOutline: ImageVector by lazy {
+        outlinedIcon("FlagOutline") {
+            path(
+                stroke = SolidColor(Color.Black),
+                strokeLineWidth = 1.8f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round
+            ) {
+                moveTo(6f, 20f)
+                verticalLineTo(4.5f)
+                lineTo(18f, 4.5f)
+                lineTo(15.2f, 9f)
+                lineTo(18f, 13.5f)
+                horizontalLineTo(6f)
+            }
+        }
+    }
 }

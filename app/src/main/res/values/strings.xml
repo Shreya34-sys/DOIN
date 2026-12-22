@@ -1,3 +1,12 @@
 <resources>
     <string name="app_name">DOIN</string>
+    <string name="widget_todays_tasks_title">Today\'s Tasks</string>
+    <string name="widget_todays_tasks_desc">View and complete today\'s scheduled tasks or quick-add a new block.</string>
+    <string name="widget_daily_progress_title">Daily Progress</string>
+    <string name="widget_daily_progress_desc">Track your daily completion ring and jump to Insights.</string>
+    <string name="widget_focus_timer_title">Focus Timer</string>
+    <string name="widget_focus_timer_desc">Control your active focus session directly from the home screen.</string>
+    <string name="widget_upcoming_task_title">Upcoming Task</string>
+    <string name="widget_upcoming_task_desc">See your next scheduled block and start Focus in one tap.</string>
+    <string name="widget_quick_add">Quick Add Task</string>
 </resources>

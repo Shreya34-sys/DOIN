@@ -43,6 +43,61 @@
             </intent-filter>
         </receiver>
         <receiver android:name=".focus.FocusReceiver" android:exported="false" />
+        <receiver
+            android:name=".widgets.TodaysTasksWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_todays_tasks_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_todays_tasks_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.DailyProgressWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_daily_progress_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_daily_progress_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.FocusTimerWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_focus_timer_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_focus_timer_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.UpcomingTaskWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_upcoming_task_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_upcoming_task_info" />
+        </receiver>
+        <receiver
+            android:name=".widgets.WidgetSystemReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <activity
             android:name=".MainActivity"
             android:exported="true"

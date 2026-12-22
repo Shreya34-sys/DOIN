@@ -68,7 +68,7 @@ class NavigationLayoutTests {
                         onStartTaskFocus = viewModel::startTaskFocus,
                         onSelectFocusTask = viewModel::selectFocusTask,
                         onSelectFocusMode = viewModel::selectFocusMode,
-                        onAdjustCustomMinutes = viewModel::setCustomFocusMinutes,
+                        onSetCustomDuration = viewModel::setCustomFocusDuration,
                         onTogglePlayPause = viewModel::toggleTimerPlayPause,
                         onResetTimer = viewModel::resetTimer,
                         onFinishFocusSession = viewModel::finishFocusSession,
@@ -161,27 +161,19 @@ class NavigationLayoutTests {
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-mdpi")
-    fun signedInLightLargeText() = checkDeleteRow(true, false)
+    fun signedInLightLargeTextKeepsLogoutWithoutDeleteAccount() = checkAccountAction(true, false)
 
-    @Test fun signedInDark() = checkDeleteRow(true, true)
+    @Test fun signedInDarkKeepsLogoutWithoutDeleteAccount() = checkAccountAction(true, true)
 
-    @Test fun guestHasNoDeleteAction() = checkDeleteRow(false, true)
+    @Test fun guestKeepsSignInWithoutDeleteAccount() = checkAccountAction(false, true)
 
-    private fun checkDeleteRow(signedIn: Boolean, dark: Boolean) {
+    private fun checkAccountAction(signedIn: Boolean, dark: Boolean) {
         showApp(1.5f, signedIn = signedIn, dark = dark)
         navigationInset(48)
         val profile = compose.onNode(tab and hasText("Profile"))
         profile.performClick()
         compose.onNode(verticalList).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10000f) }
-        val delete = compose.onNodeWithText("Delete Account")
-        if (!signedIn) {
-            compose.onNodeWithText("Sign in").assertIsDisplayed()
-            delete.assertDoesNotExist()
-            return
-        }
-        val signOut = compose.onNodeWithText("Sign out").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val row = delete.assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
-        assertTrue(row.top > signOut.bottom)
-        assertTrue(row.bottom < profile.fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithText(if (signedIn) "Sign out" else "Sign in").assertIsDisplayed()
+        compose.onNodeWithText("Delete Account").assertDoesNotExist()
     }
 }

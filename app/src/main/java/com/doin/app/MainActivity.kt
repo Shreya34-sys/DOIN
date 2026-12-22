@@ -2,8 +2,6 @@ package com.doin.app
 
 import com.doin.app.auth.AuthViewModel
 import com.doin.app.auth.AuthScreen
-import com.doin.app.auth.DeletionDialog
-import com.doin.app.auth.DeletionStep
 import com.doin.app.model.DoinTab
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -30,6 +28,7 @@ import com.doin.app.screentime.rememberScreenTimeControl
 import com.doin.app.calendar.rememberCalendarControl
 import com.doin.app.ui.DoinApp
 import com.doin.app.ui.theme.DOINTheme
+import com.doin.app.widgets.WidgetRoutes
 
 class MainActivity : ComponentActivity() {
 
@@ -40,18 +39,34 @@ class MainActivity : ComponentActivity() {
         intent.data?.lastPathSegment?.takeIf { intent.action == TaskReminders.OPEN }
 
     private val openFocus = mutableStateOf(false)
+    private val widgetAction = mutableStateOf<String?>(null)
+    private val widgetTaskId = mutableStateOf<String?>(null)
+    private val widgetAddTaskSignal = androidx.compose.runtime.mutableIntStateOf(0)
     private val refresh = androidx.compose.runtime.mutableIntStateOf(0)
+
+    private fun captureIntent(intent: Intent) {
+        openTask.value = taskToken(intent)
+        openFocus.value = intent.action == FocusAlerts.OPEN
+        when (intent.action) {
+            WidgetRoutes.ACTION_OPEN_HOME,
+            WidgetRoutes.ACTION_ADD_TASK,
+            WidgetRoutes.ACTION_OPEN_INSIGHTS,
+            WidgetRoutes.ACTION_OPEN_FOCUS,
+            WidgetRoutes.ACTION_OPEN_PLANNER -> {
+                widgetAction.value = intent.action
+                widgetTaskId.value = intent.getStringExtra(WidgetRoutes.EXTRA_TASK_ID)
+            }
+        }
+    }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        openTask.value = taskToken(intent)
-        openFocus.value = intent.action == FocusAlerts.OPEN
+        captureIntent(intent)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) openTask.value = taskToken(intent)
-        openFocus.value = savedInstanceState == null && intent.action == FocusAlerts.OPEN
+        if (savedInstanceState == null) captureIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
@@ -60,15 +75,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val session by auth.controller.state.collectAsState()
             val workspace by auth.workspace.collectAsState()
-            val deletion by auth.deletion.state.collectAsState()
             val active = workspace?.takeIf { !session.showForm && it.uid == session.account?.uid }
-            val lastTheme = remember(session.account?.uid) { mutableStateOf(true) }
             key(active?.uid, session.showForm) {
                 val model = active?.model
                 val state = model?.uiState?.collectAsState()?.value
                 val scope = rememberCoroutineScope()
-                val darkTheme = state?.data?.preferences?.darkMode ?: if (deletion.locked) lastTheme.value else true
-                LaunchedEffect(darkTheme) { lastTheme.value = darkTheme }
+                val darkTheme = state?.data?.preferences?.darkMode ?: true
                 val use24Hour = DateFormat.is24HourFormat(this)
                 val plannerTarget = remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(active, openTask.value) {
@@ -86,6 +98,33 @@ class MainActivity : ComponentActivity() {
                     if (model != null && openFocus.value) {
                         openFocus.value = false
                         model.selectTab(DoinTab.FOCUS)
+                    }
+                }
+                LaunchedEffect(model, widgetAction.value) {
+                    val action = widgetAction.value ?: return@LaunchedEffect
+                    val targetModel = model ?: return@LaunchedEffect
+                    val targetTaskId = widgetTaskId.value
+                    widgetAction.value = null
+                    widgetTaskId.value = null
+                    when (action) {
+                        WidgetRoutes.ACTION_OPEN_HOME -> targetModel.selectTab(DoinTab.HOME)
+                        WidgetRoutes.ACTION_ADD_TASK -> {
+                            targetModel.selectDate(DoinDate.today())
+                            targetModel.selectTab(DoinTab.HOME)
+                            widgetAddTaskSignal.intValue++
+                        }
+                        WidgetRoutes.ACTION_OPEN_INSIGHTS -> targetModel.selectTab(DoinTab.INSIGHTS)
+                        WidgetRoutes.ACTION_OPEN_FOCUS -> targetModel.selectTab(DoinTab.FOCUS)
+                        WidgetRoutes.ACTION_OPEN_PLANNER -> {
+                            val task = targetTaskId?.let { id ->
+                                targetModel.uiState.value.data.tasks.firstOrNull { it.id == id }
+                            }
+                            val targetDate = task?.let { DoinDate.fromIsoString(it.dateIso) } ?: DoinDate.today()
+                            targetModel.selectDate(targetDate)
+                            targetModel.selectPlannerMode(PlannerViewMode.DAY)
+                            targetModel.selectTab(DoinTab.PLANNER)
+                            if (task != null) plannerTarget.value = task.id
+                        }
                     }
                 }
 
@@ -117,18 +156,6 @@ class MainActivity : ComponentActivity() {
                         return@DOINTheme
                     }
                     val user = session.account
-                    if (user != null && deletion.uid == user.uid) {
-                        if (deletion.step != DeletionStep.Idle) {
-                            DeletionDialog(user, deletion, auth.deletion::cancel, auth::confirmDeletion,
-                                verify = { provider, password ->
-                                    auth.verifyDeletion(this@MainActivity, provider, password)
-                                },
-                                retryCleanup = { auth.deletion.retryLocalCleanup(user.uid) },
-                                reconnect = auth::resumeMonitoring,
-                                close = { finish() })
-                            if (deletion.locked) return@DOINTheme
-                        }
-                    }
                     val viewModel = model ?: return@DOINTheme
                     if (state == null) return@DOINTheme
                     // Overlay the account only for display. Never persist it to the device workspace.
@@ -153,11 +180,12 @@ class MainActivity : ComponentActivity() {
                         else -> null
                     }
                     DoinApp(
-                        onDeleteAccount = { active.uid?.let(auth.deletion::open) },
                         calendar = calendar,
                         screenTime = screenTime,
                         plannerTarget = plannerTarget.value,
                         onTargetShown = { plannerTarget.value = null },
+                        widgetAddTaskSignal = widgetAddTaskSignal.intValue,
+                        onWidgetAddTaskHandled = { widgetAddTaskSignal.intValue = 0 },
                         taskReminders = reminderOptIn.value,
                         onTaskReminders = {
                             active.reminders.setEnabled(it, viewModel.uiState.value.data)
@@ -179,8 +207,15 @@ class MainActivity : ComponentActivity() {
                         onSelectPlannerMode = viewModel::selectPlannerMode,
                         onSelectInsightsPeriod = viewModel::selectInsightsPeriod,
                         onAddTask = viewModel::addTask,
+                        onAddRecurringTask = viewModel::addTask,
+                        onSetTaskSortMode = viewModel::setTaskSortMode,
+                        onSetPriorityFilter = viewModel::setPriorityFilter,
                         onUpdateTask = viewModel::updateTask,
+                        onUpdateTaskWithScope = viewModel::updateTask,
                         onDeleteTask = viewModel::deleteTask,
+                        onDeleteTaskWithScope = viewModel::deleteTask,
+                        onSkipTaskOccurrence = viewModel::skipTaskOccurrence,
+                        onToggleSubtaskCompleted = viewModel::toggleSubtaskCompleted,
                         onToggleTaskCompleted = viewModel::toggleTaskCompleted,
                         onRescheduleTaskByMinutes = viewModel::rescheduleTaskByMinutes,
                         onCopyDayTasks = viewModel::copyDayTasks,
@@ -190,7 +225,7 @@ class MainActivity : ComponentActivity() {
                         onStartTaskFocus = viewModel::startTaskFocus,
                         onSelectFocusTask = viewModel::selectFocusTask,
                         onSelectFocusMode = viewModel::selectFocusMode,
-                        onAdjustCustomMinutes = viewModel::setCustomFocusMinutes,
+                        onSetCustomDuration = viewModel::setCustomFocusDuration,
                         onTogglePlayPause = viewModel::toggleTimerPlayPause,
                         onResetTimer = viewModel::resetTimer,
                         onFinishFocusSession = viewModel::finishFocusSession,
@@ -214,7 +249,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        auth.resumeMonitoring()
         refresh.intValue++
         auth.workspace.value?.let {
             it.model.refreshClock()

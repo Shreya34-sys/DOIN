@@ -61,14 +61,22 @@ import com.doin.app.calendar.PlannerEvent
 import com.doin.app.domain.DayConflictReport
 import com.doin.app.domain.DoinCalculators
 import com.doin.app.domain.FreeTimeSlot
+import com.doin.app.domain.RecurrenceEngine
 import com.doin.app.model.DoinDate
 import com.doin.app.model.FocusTimerStatus
 import com.doin.app.model.PlannerViewMode
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
+import com.doin.app.model.TaskPriority
+import com.doin.app.model.TaskSortMode
 import com.doin.app.ui.components.DoinFormatters
+import com.doin.app.ui.components.ExpandableSubtaskList
+import com.doin.app.ui.components.PriorityBadge
+import com.doin.app.ui.components.SubtaskProgressPill
+import com.doin.app.ui.components.TaskSortFilterBar
 import com.doin.app.ui.components.WeekDayStrip
 import com.doin.app.ui.components.WeekStripStyle
+import com.doin.app.ui.components.priorityLabel
 import com.doin.app.ui.icons.DoinIcons
 import com.doin.app.ui.theme.DoinTheme
 import com.doin.app.viewmodel.DoinUiState
@@ -103,6 +111,10 @@ fun PlannerScreen(
     onAddTaskAtSlot: (startMinute: Int, endMinute: Int) -> Unit,
     onRescheduleTaskByMinutes: (taskId: String, deltaMinutes: Int) -> Unit,
     onOpenRescheduleSheet: (TaskBlock) -> Unit,
+    onToggleSubtaskCompleted: (String, String) -> Unit = { _, _ -> },
+    onToggleTaskCompleted: (String) -> Unit = {},
+    onSetTaskSortMode: (TaskSortMode) -> Unit = {},
+    onSetPriorityFilter: (TaskPriority?) -> Unit = {},
     calendarEvents: Map<DoinDate, List<PlannerEvent>> = emptyMap(),
     targetTask: String? = null,
     onTargetShown: () -> Unit = {},
@@ -113,10 +125,31 @@ fun PlannerScreen(
     val categoriesById = remember(state.data.categories) {
         state.data.categories.associateBy { it.id }
     }
-    val dayBlocks = remember(state.data.tasks, selectedIso) {
-        state.data.tasks
+    val weekDates = remember(state.selectedDate) { state.selectedDate.weekDates() }
+    val weekExpanded = remember(state.data.tasks, weekDates) {
+        RecurrenceEngine.expandForRange(state.data.tasks, weekDates.first(), weekDates.last())
+    }
+    val dayBlocks = remember(weekExpanded, selectedIso) {
+        weekExpanded
             .filter { it.dateIso == selectedIso }
             .sortedWith(compareBy<TaskBlock> { it.startMinute }.thenBy { it.endMinute })
+    }
+    val visibleBlocks = remember(dayBlocks, state.priorityFilter, state.taskSortMode) {
+        val filtered = if (state.priorityFilter == null) {
+            dayBlocks
+        } else {
+            dayBlocks.filter { it.priority == state.priorityFilter }
+        }
+        when (state.taskSortMode) {
+            TaskSortMode.CHRONOLOGICAL -> filtered.sortedWith(
+                compareBy<TaskBlock> { it.startMinute }.thenBy { it.endMinute }
+            )
+            TaskSortMode.PRIORITY -> filtered.sortedWith(
+                compareBy<TaskBlock> { it.priority.sortRank }
+                    .thenBy { it.startMinute }
+                    .thenBy { it.endMinute }
+            )
+        }
     }
     val conflicts = remember(dayBlocks) {
         DoinCalculators.analyzeDayConflicts(dayBlocks)
@@ -131,10 +164,10 @@ fun PlannerScreen(
         DoinCalculators.computeFreeGaps(dayBlocks, busyIntervals = busyIntervals)
     }
 
-    val weekDotColors = remember(state.selectedDate, state.data.tasks, categoriesById, calendarEvents, colors.sky) {
-        state.selectedDate.weekDates().mapNotNull { d ->
+    val weekDotColors = remember(weekDates, weekExpanded, categoriesById, calendarEvents, colors.sky) {
+        weekDates.mapNotNull { d ->
             val iso = d.toIsoString()
-            val blocks = state.data.tasks.filter { it.dateIso == iso }
+            val blocks = weekExpanded.filter { it.dateIso == iso }
             if (blocks.isEmpty()) {
                 if (d in calendarEvents) iso to colors.sky else null
             } else {
@@ -145,27 +178,41 @@ fun PlannerScreen(
         }.toMap()
     }
 
-    val timelineEntries = remember(dayBlocks, dayEvents, freeGaps, state.selectedDate, state.today, state.currentMinuteOfDay) {
-        val list = mutableListOf<PlannerTimelineEntry>()
-        dayEvents.forEach { event ->
-            list.add(PlannerTimelineEntry.EventEntry(event, if (event.allDay) -1 else event.startOn(state.selectedDate)))
-        }
-        dayBlocks.forEach { list.add(PlannerTimelineEntry.BlockEntry(it)) }
-        freeGaps.forEach { list.add(PlannerTimelineEntry.FreeGapEntry(it)) }
-        if (state.selectedDate == state.today && dayBlocks.isNotEmpty()) {
-            list.add(PlannerTimelineEntry.CurrentTimeMarker(state.currentMinuteOfDay))
-        }
-        list.sortedWith(
-            compareBy<PlannerTimelineEntry> { it.sortMinute }
-                .thenBy {
-                    when (it) {
-                        is PlannerTimelineEntry.CurrentTimeMarker -> 0
-                        is PlannerTimelineEntry.EventEntry -> 1
-                        is PlannerTimelineEntry.BlockEntry -> 1
-                        is PlannerTimelineEntry.FreeGapEntry -> 2
+    val timelineEntries = remember(
+        dayBlocks,
+        visibleBlocks,
+        state.taskSortMode,
+        state.priorityFilter,
+        dayEvents,
+        freeGaps,
+        state.selectedDate,
+        state.today,
+        state.currentMinuteOfDay
+    ) {
+        if (state.taskSortMode == TaskSortMode.PRIORITY || state.priorityFilter != null) {
+            visibleBlocks.map { PlannerTimelineEntry.BlockEntry(it) }
+        } else {
+            val list = mutableListOf<PlannerTimelineEntry>()
+            dayEvents.forEach { event ->
+                list.add(PlannerTimelineEntry.EventEntry(event, if (event.allDay) -1 else event.startOn(state.selectedDate)))
+            }
+            dayBlocks.forEach { list.add(PlannerTimelineEntry.BlockEntry(it)) }
+            freeGaps.forEach { list.add(PlannerTimelineEntry.FreeGapEntry(it)) }
+            if (state.selectedDate == state.today && dayBlocks.isNotEmpty()) {
+                list.add(PlannerTimelineEntry.CurrentTimeMarker(state.currentMinuteOfDay))
+            }
+            list.sortedWith(
+                compareBy<PlannerTimelineEntry> { it.sortMinute }
+                    .thenBy {
+                        when (it) {
+                            is PlannerTimelineEntry.CurrentTimeMarker -> 0
+                            is PlannerTimelineEntry.EventEntry -> 1
+                            is PlannerTimelineEntry.BlockEntry -> 1
+                            is PlannerTimelineEntry.FreeGapEntry -> 2
+                        }
                     }
-                }
-        )
+            )
+        }
     }
 
     val routineTitle = state.data.appliedDayRoutines[selectedIso]
@@ -363,6 +410,15 @@ fun PlannerScreen(
                                 )
                             }
                         }
+
+                        if (dayBlocks.isNotEmpty() || state.priorityFilter != null) {
+                            TaskSortFilterBar(
+                                sortMode = state.taskSortMode,
+                                priorityFilter = state.priorityFilter,
+                                onSortModeChange = onSetTaskSortMode,
+                                onPriorityFilterChange = onSetPriorityFilter
+                            )
+                        }
                     }
                 }
 
@@ -419,6 +475,38 @@ fun PlannerScreen(
                             }
                         }
                     }
+                } else if (timelineEntries.isEmpty()) {
+                    item(key = "planner_filtered_empty") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.surfaceStandard,
+                            border = BorderStroke(1.dp, colors.dividerSubtle),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(20.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val activeFilter = state.priorityFilter
+                                Text(
+                                    text = if (activeFilter != null) {
+                                        "No ${priorityLabel(activeFilter)} blocks"
+                                    } else {
+                                        "No matching blocks"
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colors.textPrimary
+                                )
+                                OutlinedButton(
+                                    onClick = { onSetPriorityFilter(null) },
+                                    shape = RoundedCornerShape(50),
+                                    border = BorderStroke(1.dp, colors.dividerSubtle)
+                                ) {
+                                    Text("Show all blocks", color = colors.limeTextOnSurface)
+                                }
+                            }
+                        }
+                    }
                 } else {
                     items(
                         items = timelineEntries,
@@ -463,6 +551,7 @@ fun PlannerScreen(
                                     isRunning = isActive && state.data.activeTimer.status == FocusTimerStatus.RUNNING,
                                     onClick = { onEditTask(block) },
                                     onDragShiftMinutes = { delta -> onRescheduleTaskByMinutes(block.id, delta) },
+                                    onToggleSubtask = { subId -> onToggleSubtaskCompleted(block.id, subId) },
                                     onOpenMoveSheet = { onOpenRescheduleSheet(block) }
                                 )
                             }
@@ -539,11 +628,11 @@ fun PlannerScreen(
                 }
 
                 items(
-                    items = state.selectedDate.weekDates(),
+                    items = weekDates,
                     key = { it.toIsoString() }
                 ) { day ->
                     val iso = day.toIsoString()
-                    val blocks = state.data.tasks.filter { it.dateIso == iso }
+                    val blocks = weekExpanded.filter { it.dateIso == iso }
                     val events = calendarEvents[day].orEmpty()
                     val dayConflicts = DoinCalculators.analyzeDayConflicts(blocks)
                     val totalMins = blocks.sumOf { it.durationMinutes }
@@ -756,6 +845,7 @@ private fun PlannerBlockRow(
     isRunning: Boolean,
     onClick: () -> Unit,
     onDragShiftMinutes: (Int) -> Unit,
+    onToggleSubtask: (String) -> Unit,
     onOpenMoveSheet: () -> Unit
 ) {
     val colors = DoinTheme.colors
@@ -782,6 +872,7 @@ private fun PlannerBlockRow(
     }
 
     var accumulatedDragPx by remember(block.id) { mutableFloatStateOf(0f) }
+    var expanded by remember(block.id) { mutableStateOf(false) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -855,6 +946,33 @@ private fun PlannerBlockRow(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+
+                    if (block.priority != TaskPriority.NONE || block.hasSubtasks) {
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PriorityBadge(priority = block.priority)
+                            if (block.hasSubtasks) {
+                                SubtaskProgressPill(
+                                    completedCount = block.completedSubtasksCount,
+                                    totalCount = block.subtasks.size,
+                                    percent = block.subtaskProgressPercent,
+                                    expanded = expanded,
+                                    onToggleExpand = { expanded = !expanded }
+                                )
+                            }
+                        }
+                        if (block.hasSubtasks) {
+                            ExpandableSubtaskList(
+                                expanded = expanded,
+                                subtasks = block.subtasks,
+                                progressPercent = block.subtaskProgressPercent,
+                                onToggleSubtask = onToggleSubtask
+                            )
+                        }
+                    }
                 }
 
                 // Trailing contextual icon (supports vertical drag OR tap to reschedule)
@@ -982,6 +1100,9 @@ private fun PlannerMonthGrid(
     val gridDates = remember(selectedDate.year, selectedDate.month) {
         selectedDate.monthGridDates()
     }
+    val expandedGridTasks = remember(tasks, gridDates) {
+        RecurrenceEngine.expandForRange(tasks, gridDates.first(), gridDates.last())
+    }
     val weeks = remember(gridDates) { gridDates.chunked(7) }
 
     Surface(
@@ -1067,7 +1188,7 @@ private fun PlannerMonthGrid(
                         val isSelected = date == selectedDate
                         val isToday = date == today
                         val iso = date.toIsoString()
-                        val dayTasks = tasks.filter { it.dateIso == iso }
+                        val dayTasks = expandedGridTasks.filter { it.dateIso == iso }
                         val hasConflict = DoinCalculators.analyzeDayConflicts(dayTasks).conflictPairCount > 0
 
                         Column(

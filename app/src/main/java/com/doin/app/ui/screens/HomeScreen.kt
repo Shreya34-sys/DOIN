@@ -36,7 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,15 +55,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.doin.app.domain.DailyProgressSummary
 import com.doin.app.domain.DoinCalculators
+import com.doin.app.domain.RecurrenceEngine
 import com.doin.app.domain.TimerEngine
 import com.doin.app.model.ActiveTimerState
 import com.doin.app.model.DoinDate
 import com.doin.app.model.FocusTimerStatus
 import com.doin.app.model.TaskBlock
 import com.doin.app.model.TaskCategory
+import com.doin.app.model.TaskPriority
+import com.doin.app.model.TaskSortMode
 import com.doin.app.ui.components.DoinFormatters
+import com.doin.app.ui.components.ExpandableSubtaskList
+import com.doin.app.ui.components.IncompleteSubtasksConfirmDialog
+import com.doin.app.ui.components.PriorityBadge
+import com.doin.app.ui.components.SubtaskProgressPill
+import com.doin.app.ui.components.TaskSortFilterBar
 import com.doin.app.ui.components.WeekDayStrip
 import com.doin.app.ui.components.WeekStripStyle
+import com.doin.app.ui.components.priorityLabel
 import com.doin.app.ui.icons.DoinIcons
 import com.doin.app.ui.icons.DoinLogoMark
 import com.doin.app.ui.theme.DoinTheme
@@ -82,6 +93,9 @@ fun HomeScreen(
     onCompleteActiveTask: () -> Unit,
     onStartTaskFocus: (String) -> Unit,
     onToggleTaskCompleted: (String) -> Unit,
+    onToggleSubtaskCompleted: (String, String) -> Unit = { _, _ -> },
+    onSetTaskSortMode: (TaskSortMode) -> Unit = {},
+    onSetPriorityFilter: (TaskPriority?) -> Unit = {},
     onEditTask: (TaskBlock) -> Unit,
     onAddTaskClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -91,10 +105,31 @@ fun HomeScreen(
     val categoriesById = remember(state.data.categories) {
         state.data.categories.associateBy { it.id }
     }
-    val dayBlocks = remember(state.data.tasks, selectedIso) {
-        state.data.tasks
+    val weekDates = remember(state.selectedDate) { state.selectedDate.weekDates() }
+    val weekExpanded = remember(state.data.tasks, weekDates) {
+        RecurrenceEngine.expandForRange(state.data.tasks, weekDates.first(), weekDates.last())
+    }
+    val dayBlocks = remember(weekExpanded, selectedIso) {
+        weekExpanded
             .filter { it.dateIso == selectedIso }
             .sortedWith(compareBy<TaskBlock> { it.startMinute }.thenBy { it.endMinute })
+    }
+    val visibleBlocks = remember(dayBlocks, state.priorityFilter, state.taskSortMode) {
+        val filtered = if (state.priorityFilter == null) {
+            dayBlocks
+        } else {
+            dayBlocks.filter { it.priority == state.priorityFilter }
+        }
+        when (state.taskSortMode) {
+            TaskSortMode.CHRONOLOGICAL -> filtered.sortedWith(
+                compareBy<TaskBlock> { it.startMinute }.thenBy { it.endMinute }
+            )
+            TaskSortMode.PRIORITY -> filtered.sortedWith(
+                compareBy<TaskBlock> { it.priority.sortRank }
+                    .thenBy { it.startMinute }
+                    .thenBy { it.endMinute }
+            )
+        }
     }
     val daySessions = remember(state.data.sessions, selectedIso) {
         state.data.sessions.filter { it.dateIso == selectedIso }
@@ -108,11 +143,10 @@ fun HomeScreen(
         )
     }
 
-    val weekDotColors = remember(state.selectedDate, state.data.tasks, categoriesById) {
-        val weekDates = state.selectedDate.weekDates()
+    val weekDotColors = remember(weekDates, weekExpanded, categoriesById) {
         weekDates.mapNotNull { d ->
             val iso = d.toIsoString()
-            val firstTask = state.data.tasks.firstOrNull { it.dateIso == iso }
+            val firstTask = weekExpanded.firstOrNull { it.dateIso == iso }
             if (firstTask != null) {
                 val catColor = categoriesById[firstTask.categoryId]?.colorHex
                 iso to (catColor?.let { Color(it) } ?: colors.lime)
@@ -124,8 +158,9 @@ fun HomeScreen(
 
     val activeTimer = state.data.activeTimer
     val activeLinkedTask = activeTimer.taskId?.let { id ->
-        state.data.tasks.firstOrNull { it.id == id }
+        weekExpanded.firstOrNull { it.id == id } ?: state.data.tasks.firstOrNull { it.id == id }
     }
+    var pendingCompleteTask by remember { mutableStateOf<TaskBlock?>(null) }
     val upNextTask = remember(dayBlocks) {
         dayBlocks.firstOrNull { !it.isCompleted }
     }
@@ -284,7 +319,13 @@ fun HomeScreen(
                 use24Hour = use24Hour,
                 onOpenFocus = onOpenFocus,
                 onTogglePlayPause = onTogglePlayPause,
-                onCompleteActiveTask = onCompleteActiveTask,
+                onCompleteActiveTask = {
+                    if (activeLinkedTask != null && !activeLinkedTask.isCompleted && activeLinkedTask.hasIncompleteSubtasks) {
+                        pendingCompleteTask = activeLinkedTask
+                    } else {
+                        onCompleteActiveTask()
+                    }
+                },
                 onStartTaskFocus = onStartTaskFocus,
                 onAddTaskClick = onAddTaskClick
             )
@@ -323,6 +364,17 @@ fun HomeScreen(
             }
         }
 
+        if (dayBlocks.isNotEmpty() || state.priorityFilter != null) {
+            item(key = "timeline_sort_filter") {
+                TaskSortFilterBar(
+                    sortMode = state.taskSortMode,
+                    priorityFilter = state.priorityFilter,
+                    onSortModeChange = onSetTaskSortMode,
+                    onPriorityFilterChange = onSetPriorityFilter
+                )
+            }
+        }
+
         if (dayBlocks.isEmpty()) {
             item(key = "timeline_empty") {
                 Surface(
@@ -348,9 +400,46 @@ fun HomeScreen(
                     }
                 }
             }
+        } else if (visibleBlocks.isEmpty()) {
+            item(key = "timeline_filtered_empty") {
+                Surface(
+                    shape = RoundedCornerShape(24.dp),
+                    color = colors.surfaceStandard,
+                    border = BorderStroke(1.dp, colors.dividerSubtle),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        val activeFilter = state.priorityFilter
+                        Text(
+                            text = if (activeFilter != null) {
+                                "No ${priorityLabel(activeFilter)} tasks"
+                            } else {
+                                "No matching tasks"
+                            },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.textPrimary
+                        )
+                        Text(
+                            text = "Try clearing the priority filter to view all ${dayBlocks.size} scheduled tasks.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.textSecondary
+                        )
+                        OutlinedButton(
+                            onClick = { onSetPriorityFilter(null) },
+                            shape = RoundedCornerShape(50),
+                            border = BorderStroke(1.dp, colors.dividerSubtle)
+                        ) {
+                            Text("Show all tasks", color = colors.limeTextOnSurface)
+                        }
+                    }
+                }
+            }
         } else {
             itemsIndexed(
-                items = dayBlocks,
+                items = visibleBlocks,
                 key = { _, item -> item.id }
             ) { index, task ->
                 val category = categoriesById[task.categoryId] ?: TaskCategory.DEFAULT_CATEGORIES.first()
@@ -359,13 +448,32 @@ fun HomeScreen(
                     category = category,
                     use24Hour = use24Hour,
                     isActiveTask = activeTimer.taskId == task.id && activeTimer.status == FocusTimerStatus.RUNNING,
-                    showDivider = index < dayBlocks.lastIndex,
+                    showDivider = index < visibleBlocks.lastIndex,
                     onClickRow = { onEditTask(task) },
-                    onToggleComplete = { onToggleTaskCompleted(task.id) },
+                    onToggleComplete = {
+                        if (!task.isCompleted && task.hasIncompleteSubtasks) {
+                            pendingCompleteTask = task
+                        } else {
+                            onToggleTaskCompleted(task.id)
+                        }
+                    },
+                    onToggleSubtask = { subId -> onToggleSubtaskCompleted(task.id, subId) },
                     onStartFocus = { onStartTaskFocus(task.id) }
                 )
             }
         }
+    }
+
+    pendingCompleteTask?.let { taskToConfirm ->
+        IncompleteSubtasksConfirmDialog(
+            task = taskToConfirm,
+            onConfirmComplete = {
+                val isActive = activeLinkedTask?.id == taskToConfirm.id
+                pendingCompleteTask = null
+                if (isActive) onCompleteActiveTask() else onToggleTaskCompleted(taskToConfirm.id)
+            },
+            onDismiss = { pendingCompleteTask = null }
+        )
     }
 }
 
@@ -803,14 +911,16 @@ private fun NowDoingTimerReadout(
     val colors = DoinTheme.colors
     val nowMs by nowWallMsFlow.collectAsState()
     val seconds = TimerEngine.displaySeconds(activeTimer, nowMs)
+    val timerText = DoinFormatters.formatTimerClock(seconds)
     Text(
-        text = DoinFormatters.formatMmSs(seconds),
+        text = timerText,
         style = MaterialTheme.typography.headlineMedium.copy(
-            fontSize = 26.sp,
+            fontSize = if (timerText.length > 5) 21.sp else 26.sp,
             fontWeight = FontWeight.Bold,
             fontFeatureSettings = "tnum"
         ),
-        color = colors.textPrimary
+        color = colors.textPrimary,
+        maxLines = 1
     )
 }
 
@@ -823,10 +933,12 @@ private fun TimelineRow(
     showDivider: Boolean,
     onClickRow: () -> Unit,
     onToggleComplete: () -> Unit,
+    onToggleSubtask: (String) -> Unit,
     onStartFocus: () -> Unit
 ) {
     val colors = DoinTheme.colors
     val catColor = Color(category.colorHex)
+    var expanded by remember(task.id) { mutableStateOf(false) }
 
     Column {
         Row(
@@ -873,6 +985,24 @@ private fun TimelineRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (task.priority != TaskPriority.NONE || task.hasSubtasks) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PriorityBadge(priority = task.priority)
+                        if (task.hasSubtasks) {
+                            SubtaskProgressPill(
+                                completedCount = task.completedSubtasksCount,
+                                totalCount = task.subtasks.size,
+                                percent = task.subtaskProgressPercent,
+                                expanded = expanded,
+                                onToggleExpand = { expanded = !expanded }
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.width(8.dp))
@@ -929,6 +1059,16 @@ private fun TimelineRow(
                     }
                 }
             }
+        }
+
+        if (task.hasSubtasks) {
+            ExpandableSubtaskList(
+                expanded = expanded,
+                subtasks = task.subtasks,
+                progressPercent = task.subtaskProgressPercent,
+                onToggleSubtask = onToggleSubtask,
+                modifier = Modifier.padding(start = 88.dp, end = 12.dp)
+            )
         }
 
         if (showDivider) {
