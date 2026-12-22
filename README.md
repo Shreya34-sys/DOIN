@@ -175,8 +175,6 @@ DOIN/
 │       ├── test/                  Local JVM and Robolectric tests
 │       └── androidTest/           Device instrumentation test
 ├── gradle/                        Version catalog, JVM criteria and wrapper
-├── operator/                      Private Admin SDK deletion processor and runbook
-├── web/delete-account/             Browser deletion request page (unconfigured)
 ├── tests/rules.mjs                Firestore emulator checks
 ├── firebase.json                  Emulator and rules configuration
 ├── firestore.rules                Owner-only document access rules
@@ -263,11 +261,9 @@ Firebase Authentication handles sign-in. The app’s Firestore records exclude a
 
 The [security rules](firestore.rules) restrict access to the matching UID under `users/{uid}`. The app reads `settings/profile` and `settings/preferences` individually and stores tasks, finished sessions and templates in separate subcollections. **Synced** requires server confirmation with no pending edits.
 
-### Account deletion
+### Release status
 
-Signed-in users choose **Profile → Delete Account** and type `DELETE`. Only stale sessions need another sign-in check. The server blocks account writes on acceptance. A trusted worker automatically removes and verifies the user’s cloud records and Firebase identity. DOIN then erases that workspace and returns to login. If verification is delayed the workspace stays locked.
-
-The [operator guide](operator/README.md) covers Spark quotas, the required always-on host, recovery and release checks. The [browser request page](web/delete-account/index.html) works independently of Android once configured. Its public configuration and hosting are still pending. Play Console requires a verified public URL before release.
+This development version keeps signup, sign-in and the [Privacy Policy](docs/privacy-policy.html). It has no account deletion flow. Before publishing on Google Play, provide a working way to request account and data deletion both in the app and through a public web link. See the [Google Play requirements](https://support.google.com/googleplay/android-developer/answer/13327111).
 
 ## Future roadmap
 

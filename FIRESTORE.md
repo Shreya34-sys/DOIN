@@ -14,3 +14,7 @@ Each UID opts in separately on each installation. The offline workspace stays in
 Each document has a JSON string `payload`, logical `revision`, `deleted` flag and server `updatedAt`. The app compares counters then UUIDs for concurrent edits to the same document. A delete retains the ID with a null payload and takes precedence over edits. Keep these markers. Manually removing a document in the console will not propagate a deletion.
 
 A local sign-out and return checks account isolation and persistence. To check downloads independently, use another installation with the same test UID, enable **Sync account only**, and verify a uniquely named test task appears. Check completion and deletion in both directions, including an offline edit racing a delete. Never clear the original app's storage.
+
+## Existing account locks
+
+These rules deny new account deletion requests and keep existing locks in force. Older installations can still read their own status. Locked accounts cannot read or change synced records. Keep existing markers in place. This source change does not deploy rules, cancel pending requests or stop a separately hosted service. Review any outstanding requests before retiring an existing service.

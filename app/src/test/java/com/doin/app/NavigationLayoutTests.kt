@@ -161,27 +161,21 @@ class NavigationLayoutTests {
     }
 
     @Test @Config(qualifiers = "w320dp-h568dp-mdpi")
-    fun signedInLightLargeText() = checkDeleteRow(true, false)
+    fun signedInLightLargeText() = checkAccountRow(true, false)
 
-    @Test fun signedInDark() = checkDeleteRow(true, true)
+    @Test fun signedInDark() = checkAccountRow(true, true)
 
-    @Test fun guestHasNoDeleteAction() = checkDeleteRow(false, true)
+    @Test fun guestAccountRow() = checkAccountRow(false, true)
 
-    private fun checkDeleteRow(signedIn: Boolean, dark: Boolean) {
+    private fun checkAccountRow(signedIn: Boolean, dark: Boolean) {
         showApp(1.5f, signedIn = signedIn, dark = dark)
         navigationInset(48)
         val profile = compose.onNode(tab and hasText("Profile"))
         profile.performClick()
         compose.onNode(verticalList).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 10000f) }
-        val delete = compose.onNodeWithText("Delete Account")
-        if (!signedIn) {
-            compose.onNodeWithText("Sign in").assertIsDisplayed()
-            delete.assertDoesNotExist()
-            return
-        }
-        val signOut = compose.onNodeWithText("Sign out").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
-        val row = delete.assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
-        assertTrue(row.top > signOut.bottom)
+        val row = compose.onNodeWithText(if (signedIn) "Sign out" else "Sign in")
+            .assertIsDisplayed().assertHasClickAction().fetchSemanticsNode().boundsInRoot
         assertTrue(row.bottom < profile.fetchSemanticsNode().boundsInRoot.top)
+        compose.onNodeWithText("Delete Account").assertDoesNotExist()
     }
 }

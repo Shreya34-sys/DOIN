@@ -14,14 +14,19 @@ const root = 'users/' + owner
 const encode = data => Buffer.from(JSON.stringify(data)).toString('base64url')
 let checks = 0
 
-async function check(uid, path, method, expected = 200) {
+function authHeaders(uid, provider = 'custom') {
   const headers = { 'Content-Type': 'application/json' }
   if (uid) {
     const now = Math.floor(Date.now()/1000)
     const claims = {sub: uid, user_id: uid, aud: project, iat: now, exp: now+3600,
-      iss: 'https://securetoken.google.com/' + project, firebase: {sign_in_provider:'custom'}}
+      iss: 'https://securetoken.google.com/' + project, auth_time: now, firebase: {sign_in_provider: provider}}
     headers.Authorization = 'Bearer ' + encode({alg:'none',typ:'JWT'}) + '.' + encode(claims) + '.'
   }
+  return headers
+}
+
+async function check(uid, path, method, expected = 200) {
+  const headers = authHeaders(uid)
   const body = method === 'PATCH' ? JSON.stringify({fields:{
     owner:{stringValue:uid || owner}, value:{integerValue:String(checks)}
   }}) : undefined
@@ -48,4 +53,36 @@ for (const uid of [owner,'other',null]) {
     for (const op of ['GET','PATCH','DELETE']) await check(uid,root+'/'+key,op,403)
   }
 }
-console.log(checks+' owner and denial checks passed')
+// An earlier build submitted this exact request with a fresh login and a server timestamp.
+const marker = 'deletionRequests/' + owner
+const fields = { uid: {stringValue: owner}, status: {stringValue: 'pending'} }
+for (const provider of ['password', 'google.com']) {
+  const response = await fetch(base.slice(0, -1) + ':commit', {
+    method: 'POST', redirect: 'error', headers: authHeaders(owner, provider),
+    body: JSON.stringify({writes: [{
+      update: {name: 'projects/' + project + '/databases/(default)/documents/' + marker, fields},
+      updateTransforms: [{fieldPath: 'requestedAt', setToServerValue: 'REQUEST_TIME'}]
+    }]})
+  })
+  assert.equal(response.status, 403, provider + ' must not be able to create a request')
+  checks++
+}
+
+// Seed one prior lock through the loopback emulator only. Never unlock it for another client.
+await check(owner, root + '/tasks/t', 'PATCH')
+const seeded = await fetch(base + marker, {
+  method: 'PATCH', redirect: 'error',
+  headers: {'Content-Type': 'application/json', Authorization: 'Bearer owner'},
+  body: JSON.stringify({fields})
+})
+assert.equal(seeded.status, 200)
+await check(owner, marker, 'GET')
+await check('other', marker, 'GET', 403)
+await check(owner, 'deletionRequests', 'GET', 403)
+for (const method of ['PATCH', 'DELETE']) await check(owner, marker, method, 403)
+for (const key of ['settings/profile', 'settings/preferences', 'tasks/t', 'focusSessions/f', 'templates/r']) {
+  for (const method of ['GET', 'PATCH', 'DELETE']) await check(owner, root + '/' + key, method, 403)
+}
+await check('other', 'users/other/tasks/t', 'PATCH')
+await check('other', 'users/other/tasks/t', 'GET')
+console.log(checks + ' access and isolation checks passed')

@@ -35,22 +35,23 @@ class AuthTests {
     private val email = "you@example.com"
     private val account = Account(null, email)
 
-    @Test fun verifiedCleanupReturnsOnlyTheMatchingUserToLoginOnce() {
-        fake.current = account.copy(uid = "a")
+    @Test fun unavailableWorkspaceReturnsToLoginWithoutSigningOutAnotherAccount() {
+        fake.current = account.copy(uid = "one")
         controller.sessionChanged()
-        val done = DeletionState("a", DeletionStep.Completed)
-        controller.finishDeletion(done.copy(step = DeletionStep.Pending))
-        controller.finishDeletion(done.copy(cleanupFailed = true))
-        controller.finishDeletion(done.copy(uid = "b"))
-        fake.current = account.copy(uid = "b")
-        controller.finishDeletion(done)
+        fake.current = account.copy(uid = "two")
+        controller.workspaceUnavailable("one")
         assertEquals(0, fake.calls)
-        assertFalse(state.showForm)
-        fake.current = account.copy(uid = "a")
-        repeat(2) { controller.finishDeletion(done) }
+        controller.sessionChanged()
+        controller.workspaceUnavailable("one")
+        assertEquals("two", state.account?.uid)
+        controller.workspaceUnavailable("two")
         assertEquals(1, fake.calls)
         assertTrue(state.showForm)
-        assertNull(state.account)
+        assertTrue(state.message.orEmpty().contains("unavailable"))
+        controller.offline()
+        assertTrue(state.offline)
+        assertFalse(state.showForm)
+        assertNull(state.message)
     }
 
     @Test fun offlineRestoresAndProfileCanCancel() {

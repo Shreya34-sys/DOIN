@@ -7,7 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.doin.app.data.AccountStore
-import com.doin.app.data.LocalDeletion
+import com.doin.app.data.isLegacyWorkspaceLocked
 import com.doin.app.data.SharedPreferencesDoinStore
 import com.doin.app.model.ActiveTimerState
 import com.doin.app.model.FocusTimerStatus
@@ -87,7 +87,7 @@ class FocusReceiver : BroadcastReceiver() {
     }
 
     internal fun deliver(context: Context, intent: Intent, uid: String?) {
-        if (uid != null && LocalDeletion(context).status(uid) != null) return
+        if (uid != null && isLegacyWorkspaceLocked(context, uid)) return
         val token = intent.getStringExtra("token") ?: return
         if (uid == null && !context.getSharedPreferences("doin_auth_route", 0).getBoolean("offline", false)) return
         val alarm = FocusAlarm(context.applicationContext, uid)

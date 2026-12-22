@@ -105,7 +105,7 @@
   <main>
     <div class="intro">
       <h1>Privacy Policy</h1>
-      <p class="updated">For DOIN (Android package: com.doin.app)<br>Last updated: December 21, 2026</p>
+      <p class="updated">For DOIN (Android package: com.doin.app)<br>Last updated: December 22, 2026</p>
       <p>This policy explains what information DOIN handles, where it is stored, and the choices available to you. DOIN is a planning and focus app. Cloud synchronization is optional; the app can also be used in an offline workspace.</p>
     </div>
 
@@ -175,27 +175,27 @@
 
       <section id="services">
         <h2>7. Firebase and Third-Party Services</h2>
-        <p>DOIN uses Firebase Authentication for account sign-in and Cloud Firestore for optional account synchronization and deletion requests. Google services also provide Google Sign-In and Android calendar access when you choose those features. Calendar events come from calendars already synced to your device and remain on the device in DOIN's implementation.</p>
+        <p>DOIN uses Firebase Authentication for account sign-in and Cloud Firestore for optional account synchronization. Google services also provide Google Sign-In and Android calendar access when you choose those features. Calendar events come from calendars already synced to your device and remain on the device in DOIN's implementation.</p>
         <p>Firebase services are provided by Google and are subject to Google's terms and privacy information: <a href="https://firebase.google.com/support/privacy">Firebase privacy and security</a> and <a href="https://policies.google.com/privacy">Google Privacy Policy</a>. Google account sync may make calendar data available through Android's calendar provider; DOIN reads selected calendar data on the device. The Firebase Spark plan does not change the information described in this policy. DOIN does not control the independent privacy practices of these providers.</p>
       </section>
 
       <section id="use">
         <h2>8. How We Use Information</h2>
-        <p>DOIN uses information to provide sign-in, save and synchronize your chosen workspace, organize your plan, calculate focus and progress summaries, display optional on-device calendar and screen-time information, schedule reminders, and respond to account-deletion requests. The project does not implement advertising or use planner information for targeted advertising.</p>
+        <p>DOIN uses information to provide sign-in, save and synchronize your chosen workspace, organize your plan, calculate focus and progress summaries, display optional on-device calendar and screen-time information, and schedule reminders. The project does not implement advertising or use planner information for targeted advertising.</p>
       </section>
 
       <section id="security">
         <h2>9. Data Security and Retention</h2>
-        <p>Local workspace data remains in app storage until it is removed from the device, cleared by you or the operating system, or removed through the relevant account cleanup. Cloud-synced information remains in Firebase until it is deleted or the account is removed. Pending offline edits remain on the device until synchronized or cleared.</p>
-        <p>DOIN uses Firebase account-based access and app storage, but no method of storage or transmission can be guaranteed completely secure. The app's source includes Firestore access rules and a deletion processor; this repository cannot confirm the production Firebase rules, service configuration, backups, or processor availability.</p>
-        <p>A minimal account-ID deletion marker and completion time are retained indefinitely by the deletion design to prevent old devices from restoring deleted account data. This marker is separate from the deleted planner records. A disconnected device may retain local copies, and Android backups or copies outside DOIN may not be erased by an account deletion request.</p>
+        <p>DOIN stores workspace data on your device until you or Android remove it. Pending edits can stay on the device until you sync or clear them. Information you have already synced remains in Firebase until it is deleted.</p>
+        <p>DOIN uses Firebase Authentication and account-specific access rules to protect synced data. No method of storage or transmission is completely secure.</p>
+        <p>If you requested account deletion in an earlier version, a record of your account ID, request status and relevant timestamps may remain indefinitely to prevent older devices from restoring data. An existing lock on your device can also prevent that workspace from reopening.</p>
       </section>
 
       <section id="deletion">
         <h2>10. Account and Data Deletion</h2>
-        <p>To request deletion of a signed-in DOIN account, open <strong>Profile → Delete Account</strong>, verify the sign-in method shown, and confirm the request. The app requires recent authentication. The project is designed to block new writes and synchronization for that account after Firebase accepts a request, provided the production Firestore rules have been deployed as intended. A trusted server-side processor then removes the account's Firestore records and Firebase Authentication identity. The app reports completion only after it receives confirmation.</p>
-        <p>Deletion is not necessarily immediate. The processor must be deployed, running, and able to reach Firebase; a request can remain pending if it is unavailable. The project source contains a processor implementation, but its production deployment and availability have not been verified. If your request remains pending, contact <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a>.</p>
-        <p>When a connected device confirms completed deletion, DOIN removes that account's local workspace data and associated reminders and preferences from that device. A separate offline workspace, other DOIN accounts, your Google account, original calendar events, Android usage records, and data on inaccessible devices are not deleted by this process. The deletion marker described above remains.</p>
+        <p>This version of DOIN has no in-app or web tool for deleting an account. Signing out, turning off sync or uninstalling DOIN leaves your account and any previously synced data in Firebase.</p>
+        <p>Clearing DOIN's storage on a device removes local workspaces on that device, including offline tasks and unsynced edits for all profiles. Copies on other devices and in Android backups may remain.</p>
+        <p>For questions about your data or an earlier request, contact <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a>. Never include your password or sign-in codes.</p>
       </section>
 
       <section id="children">
@@ -205,7 +205,7 @@
 
       <section id="rights">
         <h2>12. User Privacy Rights</h2>
-        <p>Depending on where you live, privacy laws may give you rights to request access to, correction of, deletion of, or limits on the use of personal information. You can edit information in DOIN, manage optional Android permissions in system settings, turn off account sync, and request account deletion in the app. For other privacy requests, contact <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a>. We may need to verify your account before responding.</p>
+        <p>Depending on where you live, privacy laws may give you rights to request access to, correction of, deletion of, or limits on the use of personal information. You can edit information in DOIN, manage optional Android permissions in system settings, and turn off account sync. For privacy requests, contact <a href="mailto:doin.support@gmail.com">doin.support@gmail.com</a>. We may need to verify your account before responding.</p>
       </section>
 
       <section id="changes">
@@ -221,7 +221,7 @@
   </main>
 
   <footer>
-    <p>DOIN · Privacy Policy · Last updated December 21, 2026</p>
+    <p>DOIN · Privacy Policy · Last updated December 22, 2026</p>
   </footer>
 </body>
 </html>

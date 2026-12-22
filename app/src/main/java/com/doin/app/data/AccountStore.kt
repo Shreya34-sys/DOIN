@@ -74,6 +74,10 @@ data class SyncStatus(val enabled: Boolean = false, val label: String = "Off", v
 internal fun accountFile(uid: String) =
     "account_" + uid.toByteArray().joinToString("") { "%02x".format(it) }
 
+// Respect a device lock left by an earlier version. Never change it or erase local data.
+internal fun isLegacyWorkspaceLocked(context: Context, uid: String): Boolean =
+    context.getSharedPreferences("deletion_state", Context.MODE_PRIVATE).contains(accountFile(uid))
+
 internal class AccountStore(
     context: Context,
     private val uid: String,

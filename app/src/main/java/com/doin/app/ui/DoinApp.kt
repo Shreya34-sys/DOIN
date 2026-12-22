@@ -153,7 +153,6 @@ fun DoinApp(
     deviceSummary: () -> String = { "" },
     configureSync: (Boolean, Boolean) -> Unit = { _, _ -> },
     onAccountAction: () -> Unit = {},
-    onDeleteAccount: () -> Unit = {},
     calendar: CalendarControl? = null,
     screenTime: ScreenTimeControl? = null
 ) {
@@ -345,7 +344,6 @@ fun DoinApp(
                             calendar = calendar,
                             screenTime = screenTime,
                             onAccountAction = onAccountAction,
-                            onDeleteAccount = onDeleteAccount,
                             sync = sync,
                             deviceSummary = deviceSummary,
                             configureSync = configureSync,

@@ -1,7 +1,7 @@
 package com.doin.app.reminders
 
 import com.doin.app.data.deviceOnly
-import com.doin.app.data.LocalDeletion
+import com.doin.app.data.isLegacyWorkspaceLocked
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
@@ -94,11 +94,6 @@ internal class TaskReminders(private val context: Context, private val uid: Stri
 
     fun suspendSchedule() {
         if (active) deactivate(context)
-    }
-
-    fun forget(): Boolean {
-        suspendSchedule()
-        return prefs.edit().remove("seen/$owner").remove("enabled/$owner").commit()
     }
 
     fun activate(data: DoinPersistentState) {
@@ -212,7 +207,7 @@ class TaskReminderReceiver : BroadcastReceiver() {
             return
         }
         val reminders = TaskReminders(context, uid)
-        if (uid != null && LocalDeletion(context).status(uid) != null) {
+        if (uid != null && isLegacyWorkspaceLocked(context, uid)) {
             reminders.suspendSchedule()
             return
         }

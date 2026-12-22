@@ -76,7 +76,6 @@ fun ProfileScreen(
     taskReminders: Boolean = false,
     onTaskReminders: (Boolean) -> Unit = {},
     onAccountAction: () -> Unit,
-    onDeleteAccount: () -> Unit = {},
     sync: SyncStatus = SyncStatus(),
     deviceSummary: () -> String = { "" },
     configureSync: (Boolean, Boolean) -> Unit = { _, _ -> },
@@ -416,18 +415,6 @@ fun ProfileScreen(
                         modifier = Modifier.size(19.dp)
                     )
                 }
-            }
-        }
-        if (profile.isSignedIn) item(key = "delete_account") {
-            Surface(
-                onClick = onDeleteAccount,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(24.dp),
-                color = colors.surfaceStandard,
-                border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.6f))
-            ) {
-                Text("Delete Account", modifier = Modifier.padding(18.dp),
-                    style = MaterialTheme.typography.titleMedium, color = colors.coral)
             }
         }
     }

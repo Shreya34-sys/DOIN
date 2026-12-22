@@ -2,8 +2,6 @@ package com.doin.app
 
 import com.doin.app.auth.AuthViewModel
 import com.doin.app.auth.AuthScreen
-import com.doin.app.auth.DeletionDialog
-import com.doin.app.auth.DeletionStep
 import com.doin.app.model.DoinTab
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
@@ -60,15 +58,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             val session by auth.controller.state.collectAsState()
             val workspace by auth.workspace.collectAsState()
-            val deletion by auth.deletion.state.collectAsState()
             val active = workspace?.takeIf { !session.showForm && it.uid == session.account?.uid }
-            val lastTheme = remember(session.account?.uid) { mutableStateOf(true) }
             key(active?.uid, session.showForm) {
                 val model = active?.model
                 val state = model?.uiState?.collectAsState()?.value
                 val scope = rememberCoroutineScope()
-                val darkTheme = state?.data?.preferences?.darkMode ?: if (deletion.locked) lastTheme.value else true
-                LaunchedEffect(darkTheme) { lastTheme.value = darkTheme }
+                val darkTheme = state?.data?.preferences?.darkMode ?: true
                 val use24Hour = DateFormat.is24HourFormat(this)
                 val plannerTarget = remember { mutableStateOf<String?>(null) }
                 LaunchedEffect(active, openTask.value) {
@@ -116,19 +111,6 @@ class MainActivity : ComponentActivity() {
                         }
                         return@DOINTheme
                     }
-                    val user = session.account
-                    if (user != null && deletion.uid == user.uid) {
-                        if (deletion.step != DeletionStep.Idle) {
-                            DeletionDialog(user, deletion, auth.deletion::cancel, auth::confirmDeletion,
-                                verify = { provider, password ->
-                                    auth.verifyDeletion(this@MainActivity, provider, password)
-                                },
-                                retryCleanup = { auth.deletion.retryLocalCleanup(user.uid) },
-                                reconnect = auth::resumeMonitoring,
-                                close = { finish() })
-                            if (deletion.locked) return@DOINTheme
-                        }
-                    }
                     val viewModel = model ?: return@DOINTheme
                     if (state == null) return@DOINTheme
                     // Overlay the account only for display. Never persist it to the device workspace.
@@ -153,7 +135,6 @@ class MainActivity : ComponentActivity() {
                         else -> null
                     }
                     DoinApp(
-                        onDeleteAccount = { active.uid?.let(auth.deletion::open) },
                         calendar = calendar,
                         screenTime = screenTime,
                         plannerTarget = plannerTarget.value,
@@ -214,7 +195,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        auth.resumeMonitoring()
         refresh.intValue++
         auth.workspace.value?.let {
             it.model.refreshClock()

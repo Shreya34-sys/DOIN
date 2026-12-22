@@ -45,21 +45,26 @@ class AuthController(private val service: AuthService) {
         }
     }
 
-    internal fun finishDeletion(state: DeletionState) {
-        if (state.step == DeletionStep.Completed && !state.cleanupFailed && state.uid != null &&
-            state.uid == ui.account?.uid && state.uid == service.current?.uid) {
-            profileAction()
-        }
-    }
-
     fun profileAction() {
         if (ui.busy) return
         if (ui.account == null) {
             ui = ui.copy(fromProfile = true)
         } else {
-            service.offline = false
-            ui = AuthState(null, false, busy = true)
-            service.logout { ui = AuthState(service.current, false) }
+            signOut()
+        }
+    }
+
+    internal fun workspaceUnavailable(uid: String) {
+        if (ui.account?.uid != uid || service.current?.uid != uid) return
+        signOut("This workspace is unavailable. Contact DOIN support or use another account.")
+    }
+
+    private fun signOut(reason: String? = null) {
+        service.offline = false
+        ui = AuthState(null, false, busy = true)
+        service.logout {
+            val account = service.current
+            ui = AuthState(account, false, message = reason.takeIf { account == null })
         }
     }
 
